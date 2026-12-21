@@ -39,4 +39,35 @@ export interface ChapterSummary {
   publishedAt: string;
   scanlationGroup: string | null;
   externalUrl: string | null;
+  thumbnailUrl: string | null;
+}
+
+export interface ChapterFeedResult {
+  data: ChapterSummary[];
+  activeLanguage: string;
+  fallbackFrom: string | null;
+}
+
+export interface HomeShelf {
+  id: string;
+  title: string;
+  viewAllTo: string;
+  items: MangaSummary[];
+}
+
+export interface ChapterPageItem {
+  index: number;
+  dataUrl: string;
+  dataSaverUrl: string;
+}
+
+export interface ChapterPagesResult {
+  chapterId: string;
+  mangaId: string | null;
+  mangaTitle: string | null;
+  chapter: string | null;
+  title: string | null;
+  language: string;
+  pageCount: number;
+  pages: ChapterPageItem[];
 }

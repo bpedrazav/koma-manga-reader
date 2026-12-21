@@ -1,11 +1,12 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { MangaCard } from "../components/MangaCard";
 import { useFavorites } from "../hooks/useFavorites";
 import type {
   CatalogCategory,
   GenreTag,
+  HomeShelf,
   MangaStatusFilter,
   MangaSummary,
   PaginationMeta,
@@ -14,14 +15,6 @@ import type {
 const PAGE_SIZE_OPTIONS = [20, 30, 48, 60] as const;
 const DEFAULT_LIMIT = 30;
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
-
-const CATEGORY_LABELS: Record<CatalogCategory, string> = {
-  popular: "Popular Now",
-  hits: "Top Hits",
-  latest: "Latest Updates",
-  featured: "Featured",
-  ranking: "Ranking",
-};
 
 const SORT_OPTIONS: Array<{ id: CatalogCategory; label: string }> = [
   { id: "popular", label: "Popular" },
@@ -67,7 +60,8 @@ export function CatalogPage() {
   const { isFavorite, toggleFavorite } = useFavorites();
 
   const submittedQuery = searchParams.get("q")?.trim() ?? "";
-  const currentCategory = (searchParams.get("category") as CatalogCategory) || "popular";
+  const categoryParam = searchParams.get("category") as CatalogCategory | null;
+  const currentCategory: CatalogCategory = categoryParam || "popular";
   const isDiscover = searchParams.get("discover") === "1";
   const currentStatus = (searchParams.get("status") as MangaStatusFilter | "") || "";
   const currentGenre = searchParams.get("genre") ?? "";
@@ -75,7 +69,18 @@ export function CatalogPage() {
   const currentPage = parsePositiveInt(searchParams.get("page"), 1);
   const currentLimit = parsePositiveInt(searchParams.get("limit"), DEFAULT_LIMIT);
 
+  const isHomeMode =
+    !submittedQuery &&
+    !categoryParam &&
+    !isDiscover &&
+    !currentStatus &&
+    !currentGenre &&
+    !currentLetter &&
+    currentPage === 1 &&
+    currentLimit === DEFAULT_LIMIT;
+
   const [genres, setGenres] = useState<GenreTag[]>([]);
+  const [shelves, setShelves] = useState<HomeShelf[]>([]);
   const [mangaList, setMangaList] = useState<MangaSummary[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta>({
     page: currentPage,
@@ -104,11 +109,19 @@ export function CatalogPage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    async function loadManga() {
+    async function loadContent() {
       setLoading(true);
       setError(null);
 
       try {
+        if (isHomeMode) {
+          const res = await fetch("/api/home", { signal: controller.signal });
+          if (!res.ok) throw new Error("Could not load home shelves.");
+          const json = (await res.json()) as { data: HomeShelf[] };
+          setShelves(json.data);
+          return;
+        }
+
         const params = new URLSearchParams();
         if (submittedQuery) params.set("q", submittedQuery);
         if (currentCategory !== "popular") params.set("category", currentCategory);
@@ -148,9 +161,10 @@ export function CatalogPage() {
       }
     }
 
-    loadManga();
+    loadContent();
     return () => controller.abort();
   }, [
+    isHomeMode,
     submittedQuery,
     currentCategory,
     currentStatus,
@@ -200,14 +214,63 @@ export function CatalogPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  if (isHomeMode) {
+    return (
+      <main className="catalog">
+        {error && <p className="feedback error">{error}</p>}
+
+        {loading && (
+          <div className="home-shelves">
+            {Array.from({ length: 3 }).map((_, sIdx) => (
+              <section key={sIdx} className="shelf-section">
+                <div className="skeleton-line short" style={{ width: "180px", height: "18px", marginBottom: "14px" }} />
+                <div className="shelf-row">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div key={i} className="shelf-card-wrap skeleton">
+                      <div className="cover-wrapper" />
+                      <div className="skeleton-line" />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+
+        {!loading && !error && (
+          <div className="home-shelves">
+            {shelves.map((shelf) => (
+              <section key={shelf.id} className="shelf-section">
+                <div className="shelf-header">
+                  <h2 className="shelf-title">{shelf.title}</h2>
+                  <Link to={shelf.viewAllTo} className="shelf-view-all">
+                    <span>View all</span>
+                    <ChevronRight size={15} />
+                  </Link>
+                </div>
+
+                <div className="shelf-row">
+                  {shelf.items.map((manga, idx) => (
+                    <div key={manga.id} className="shelf-card-wrap">
+                      <MangaCard
+                        manga={manga}
+                        isFavorite={isFavorite(manga.id)}
+                        onToggleFavorite={toggleFavorite}
+                        rank={shelf.id === "popular" ? idx + 1 : undefined}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )}
+      </main>
+    );
+  }
+
   const hasFilters = Boolean(currentStatus || currentGenre || currentLetter);
   const showFilterBar = isDiscover || hasFilters || Boolean(submittedQuery);
-
-  const headingTitle = submittedQuery
-    ? `Results for "${submittedQuery}"`
-    : isDiscover && currentCategory === "popular"
-      ? "Discover"
-      : CATEGORY_LABELS[currentCategory];
 
   const pageNumbers = getPageNumbers(pagination.page, pagination.totalPages);
 
@@ -313,11 +376,7 @@ export function CatalogPage() {
       )}
 
       <div className="catalog-header">
-        <div>
-          <h1 className="catalog-title">{headingTitle}</h1>
-        </div>
-
-        <div className="catalog-controls">
+        <div className="catalog-controls" style={{ marginLeft: "auto" }}>
           <div className="size-control" aria-label="Items per page">
             <span className="size-label">Show</span>
             <div className="lang-tabs" role="group" aria-label="Results per page">
@@ -340,7 +399,7 @@ export function CatalogPage() {
               className="clear-button"
               onClick={() => setSearchParams({})}
             >
-              Back to Popular
+              Back to Home
             </button>
           )}
         </div>

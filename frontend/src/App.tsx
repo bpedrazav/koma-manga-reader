@@ -13,6 +13,7 @@ import { useFavorites } from "./hooks/useFavorites";
 import { CatalogPage } from "./pages/CatalogPage";
 import { FavoritesPage } from "./pages/FavoritesPage";
 import { MangaDetailPage } from "./pages/MangaDetailPage";
+import { ReaderPage } from "./pages/ReaderPage";
 
 export function App() {
   const navigate = useNavigate();
@@ -57,13 +58,15 @@ export function App() {
   }
 
   const isCatalog = location.pathname === "/";
+  const isReader = location.pathname.startsWith("/read/");
   const activeCategory = isCatalog ? searchParams.get("category") ?? "" : "";
   const isDiscover = isCatalog && searchParams.get("discover") === "1";
   const isFavorites = location.pathname === "/favorites";
 
   return (
     <div className="app">
-      <header className="navbar">
+      {!isReader && (
+        <header className="navbar">
         <div className="navbar-inner">
           <div className="navbar-left">
             <button type="button" className="brand" onClick={handleReset}>
@@ -151,12 +154,14 @@ export function App() {
             </div>
           </div>
         </div>
-      </header>
+        </header>
+      )}
 
       <Routes>
         <Route path="/" element={<CatalogPage />} />
         <Route path="/favorites" element={<FavoritesPage />} />
         <Route path="/manga/:id" element={<MangaDetailPage />} />
+        <Route path="/read/:chapterId" element={<ReaderPage />} />
       </Routes>
     </div>
   );
