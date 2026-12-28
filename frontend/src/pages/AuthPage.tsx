@@ -44,9 +44,9 @@ export function AuthPage() {
 
   useEffect(() => {
     const paramMode = searchParams.get("mode");
-    if (paramMode === "register" || paramMode === "login") {
+    const oauthError = searchParams.get("oauth_error");
+    if ((paramMode === "register" || paramMode === "login") && !oauthError) {
       setMode(paramMode);
-      setError(null);
     }
   }, [searchParams]);
 

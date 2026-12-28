@@ -74,8 +74,11 @@ let mongoClientPromise: Promise<MongoClient> | null = null;
 async function getUsersCollection(): Promise<Collection<StoredUser> | null> {
   if (!MONGODB_URI) return null;
   if (!mongoClientPromise) {
-    const client = new MongoClient(MONGODB_URI);
+    const client = new MongoClient(MONGODB_URI, {
+      serverSelectionTimeoutMS: 5000,
+    });
     mongoClientPromise = client.connect().catch((err) => {
+      console.error('MongoDB connection error:', err);
       mongoClientPromise = null;
       throw err;
     });
@@ -256,7 +259,8 @@ export async function handleGoogleCallback(req: Request, res: Response): Promise
     const token = signToken(user);
     setAuthCookie(res, token);
     res.redirect(`${FRONTEND_URL}/#/auth?token=${encodeURIComponent(token)}`);
-  } catch {
+  } catch (err) {
+    console.error('Google OAuth callback error:', err);
     res.redirect(`${FRONTEND_URL}/#/auth?oauth_error=google`);
   }
 }
