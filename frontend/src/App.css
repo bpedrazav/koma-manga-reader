@@ -1738,14 +1738,14 @@
   inset: 0;
   background-size: cover;
   background-position: center;
-  filter: blur(42px) brightness(0.24);
-  transform: scale(1.2);
+  filter: blur(14px) brightness(0.32);
+  transform: scale(1.08);
   pointer-events: none;
   z-index: 0;
 }
 
 [data-theme="light"] .auth-backdrop {
-  filter: blur(42px) opacity(0.16);
+  filter: blur(14px) opacity(0.24);
 }
 
 .auth-shell {
