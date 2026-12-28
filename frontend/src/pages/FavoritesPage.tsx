@@ -23,7 +23,7 @@ export function FavoritesPage() {
             Favorites {favorites.length > 0 && `(${favorites.length})`}
           </h1>
           <p className="catalog-subtitle">
-            Manga saved on this device for quick access.
+            Your favorites lectures saved here for quick access.
           </p>
         </div>
       </div>

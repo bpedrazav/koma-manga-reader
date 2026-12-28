@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { apiUrl } from "../lib/api";
 import type { ChapterPagesResult, ChapterSummary } from "../types/manga";
 
 interface ReaderLocationState {
@@ -46,7 +47,7 @@ export function ReaderPage() {
 
       try {
         const res = await fetch(
-          `/api/chapter/${encodeURIComponent(chapterId!)}/pages`,
+          apiUrl(`/api/chapter/${encodeURIComponent(chapterId!)}/pages`),
           { signal: controller.signal }
         );
         if (!res.ok) throw new Error("Failed to load chapter pages.");
@@ -71,7 +72,9 @@ export function ReaderPage() {
     const controller = new AbortController();
 
     fetch(
-      `/api/manga/${encodeURIComponent(data.mangaId)}/chapters?lang=${encodeURIComponent(data.language)}&order=asc`,
+      apiUrl(
+        `/api/manga/${encodeURIComponent(data.mangaId)}/chapters?lang=${encodeURIComponent(data.language)}&order=asc`
+      ),
       { signal: controller.signal }
     )
       .then((res) => (res.ok ? res.json() : null))
@@ -200,7 +203,7 @@ export function ReaderPage() {
               <img
                 key={page.index}
                 className="reader-page-img"
-                src={quality === "data" ? page.dataUrl : page.dataSaverUrl}
+                src={apiUrl(quality === "data" ? page.dataUrl : page.dataSaverUrl)}
                 alt={`Page ${page.index + 1}`}
                 loading="lazy"
                 decoding="async"
@@ -213,11 +216,11 @@ export function ReaderPage() {
           <div className="reader-single-view">
             <img
               className="reader-page-img single"
-              src={
+              src={apiUrl(
                 quality === "data"
                   ? data.pages[currentPage].dataUrl
                   : data.pages[currentPage].dataSaverUrl
-              }
+              )}
               alt={`Page ${currentPage + 1}`}
               decoding="async"
             />

@@ -1,8 +1,10 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { MangaCard } from "../components/MangaCard";
+import { ShelfCarousel } from "../components/ShelfCarousel";
 import { useFavorites } from "../hooks/useFavorites";
+import { apiUrl } from "../lib/api";
 import type {
   CatalogCategory,
   GenreTag,
@@ -94,7 +96,7 @@ export function CatalogPage() {
   useEffect(() => {
     const controller = new AbortController();
 
-    fetch("/api/genres", { signal: controller.signal })
+    fetch(apiUrl("/api/genres"), { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
       .then((json: { data?: GenreTag[] } | null) => {
         if (json?.data) setGenres(json.data);
@@ -115,7 +117,7 @@ export function CatalogPage() {
 
       try {
         if (isHomeMode) {
-          const res = await fetch("/api/home", { signal: controller.signal });
+          const res = await fetch(apiUrl("/api/home"), { signal: controller.signal });
           if (!res.ok) throw new Error("Could not load home shelves.");
           const json = (await res.json()) as { data: HomeShelf[] };
           setShelves(json.data);
@@ -131,7 +133,7 @@ export function CatalogPage() {
         params.set("page", String(currentPage));
         params.set("limit", String(currentLimit));
 
-        const response = await fetch(`/api/manga?${params.toString()}`, {
+        const response = await fetch(apiUrl(`/api/manga?${params.toString()}`), {
           signal: controller.signal,
         });
         if (!response.ok) {
@@ -240,28 +242,12 @@ export function CatalogPage() {
         {!loading && !error && (
           <div className="home-shelves">
             {shelves.map((shelf) => (
-              <section key={shelf.id} className="shelf-section">
-                <div className="shelf-header">
-                  <h2 className="shelf-title">{shelf.title}</h2>
-                  <Link to={shelf.viewAllTo} className="shelf-view-all">
-                    <span>View all</span>
-                    <ChevronRight size={15} />
-                  </Link>
-                </div>
-
-                <div className="shelf-row">
-                  {shelf.items.map((manga, idx) => (
-                    <div key={manga.id} className="shelf-card-wrap">
-                      <MangaCard
-                        manga={manga}
-                        isFavorite={isFavorite(manga.id)}
-                        onToggleFavorite={toggleFavorite}
-                        rank={shelf.id === "popular" ? idx + 1 : undefined}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </section>
+              <ShelfCarousel
+                key={shelf.id}
+                shelf={shelf}
+                isFavorite={isFavorite}
+                onToggleFavorite={toggleFavorite}
+              />
             ))}
           </div>
         )}

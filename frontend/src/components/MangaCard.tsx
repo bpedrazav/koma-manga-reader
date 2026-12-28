@@ -1,5 +1,6 @@
 import { Heart } from "lucide-react";
 import { Link } from "react-router-dom";
+import { apiUrl } from "../lib/api";
 import type { MangaSummary } from "../types/manga";
 
 interface MangaCardProps {
@@ -27,7 +28,7 @@ export function MangaCard({
         {manga.coverUrl ? (
           <img
             className="manga-cover"
-            src={manga.coverUrl}
+            src={apiUrl(manga.coverUrl)}
             alt={manga.title}
             loading="lazy"
           />

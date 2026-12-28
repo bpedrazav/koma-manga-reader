@@ -1,18 +1,38 @@
 :root {
-  --bg: #0D0D10;
-  --surface: #18181E;
-  --surface-hover: #22222B;
-  --border: #2C2C35;
-  --text: #F4F4F5;
-  --text-muted: #9CA3AF;
-  --accent: #E63946;
+  --bg: #141414;
+  --nav-bg: rgba(20, 20, 20, 0.92);
+  --surface: #1F1F1F;
+  --surface-hover: #2A2A2A;
+  --border: #333333;
+  --text: #F5F5F5;
+  --text-muted: #9A9A9A;
+  --accent: #FFFFFF;
+  --accent-text: #141414;
+}
+
+[data-theme="light"] {
+  --bg: #EAE8E3;
+  --nav-bg: rgba(234, 232, 227, 0.92);
+  --surface: #FFFFFF;
+  --surface-hover: #F3F1EC;
+  --border: #D4D0C8;
+  --text: #1A1A1A;
+  --text-muted: #66635C;
+  --accent: #1A1A1A;
+  --accent-text: #FFFFFF;
 }
 
 .app {
   min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
   background-color: var(--bg);
   color: var(--text);
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+.app-content {
+  flex: 1;
 }
 
 /* Sticky Navbar */
@@ -20,15 +40,15 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  background-color: rgba(13, 13, 16, 0.92);
+  background-color: var(--nav-bg);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
 }
 
 .navbar-inner {
-  max-width: 1280px;
+  max-width: 1520px;
   margin: 0 auto;
-  padding: 12px 20px;
+  padding: 12px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -38,14 +58,21 @@
 .navbar-left {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 24px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .nav-links {
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.nav-links::-webkit-scrollbar {
+  display: none;
 }
 
 .nav-link {
@@ -65,7 +92,7 @@
 }
 
 .nav-link.active {
-  color: #FFFFFF;
+  color: var(--text);
 }
 
 .navbar-right {
@@ -98,19 +125,28 @@
   display: none;
 }
 
-.nav-search-form {
+.nav-search-anchor {
+  position: relative;
+}
+
+.nav-search-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 30;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   background-color: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 4px 8px 4px 10px;
-  width: 230px;
+  border-radius: 10px;
+  padding: 8px 10px 8px 12px;
+  width: 280px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
   transition: border-color 0.15s ease;
 }
 
-.nav-search-form:focus-within {
+.nav-search-popover:focus-within {
   border-color: var(--accent);
 }
 
@@ -153,14 +189,17 @@
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   background: none;
   border: none;
   padding: 0;
   font-family: "Outfit", sans-serif;
-  font-size: 1.55rem;
+  font-size: 1.45rem;
   font-weight: 800;
   letter-spacing: 0.04em;
-  color: var(--accent);
+  color: var(--text);
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -200,7 +239,7 @@
 
 .fav-count {
   background-color: var(--accent);
-  color: #FFFFFF;
+  color: var(--accent-text);
   font-size: 11px;
   font-weight: 700;
   padding: 1px 6px;
@@ -247,9 +286,9 @@
   gap: 6px;
   padding: 10px 16px;
   background-color: var(--accent);
-  color: #FFFFFF;
+  color: var(--accent-text);
   border: none;
-  border-radius: 6px;
+  border-radius: 999px;
   font-size: 14px;
   font-weight: 700;
   font-family: inherit;
@@ -284,6 +323,37 @@
   margin-bottom: 14px;
 }
 
+.shelf-header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shelf-arrows {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.shelf-arrow-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background-color: var(--surface);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.shelf-arrow-btn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
 .shelf-title {
   margin: 0;
   font-family: "Outfit", sans-serif;
@@ -309,32 +379,40 @@
 
 .shelf-row {
   display: flex;
-  gap: 14px;
+  gap: 18px;
   overflow-x: auto;
-  padding-bottom: 8px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
 }
 
 .shelf-row::-webkit-scrollbar {
-  height: 6px;
-}
-
-.shelf-row::-webkit-scrollbar-thumb {
-  background-color: var(--border);
-  border-radius: 999px;
+  display: none;
 }
 
 .shelf-card-wrap {
-  width: 155px;
+  width: 172px;
   flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .shelf-arrows {
+    display: none;
+  }
+
+  .shelf-row {
+    gap: 12px;
+  }
+
+  .shelf-card-wrap {
+    width: 140px;
+  }
 }
 
 /* Catalog Section */
 .catalog {
-  max-width: 1280px;
+  max-width: 1520px;
   margin: 0 auto;
-  padding: 20px 20px 48px;
+  padding: 20px 24px 48px;
 }
 
 .category-bar {
@@ -568,7 +646,7 @@
   top: 8px;
   left: 8px;
   background-color: var(--accent);
-  color: #FFFFFF;
+  color: var(--accent-text);
   font-family: "Outfit", sans-serif;
   font-size: 12px;
   font-weight: 800;
@@ -584,9 +662,9 @@
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background-color: rgba(13, 13, 16, 0.78);
-  color: var(--text);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background-color: rgba(13, 13, 16, 0.8);
+  color: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -601,12 +679,12 @@
 }
 
 .card-fav-button.active {
-  color: var(--accent);
-  border-color: rgba(230, 57, 70, 0.5);
+  color: #EF4444;
+  border-color: rgba(239, 68, 68, 0.55);
 }
 
 .card-fav-button:hover {
-  border-color: var(--accent);
+  border-color: #FFFFFF;
 }
 
 .card-info {
@@ -715,7 +793,7 @@
 .page-button.active {
   background-color: var(--accent);
   border-color: var(--accent);
-  color: #FFFFFF;
+  color: var(--accent-text);
 }
 
 .page-button:disabled {
@@ -731,13 +809,47 @@
 
 /* Manga Detail Page */
 .detail-page {
-  padding-bottom: 56px;
+  max-width: 1520px;
+  margin: 0 auto;
+  padding: 20px 24px 56px;
 }
 
-.detail-hero {
+.detail-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-bottom: 16px;
+}
+
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.back-button:hover {
+  border-color: var(--accent);
+  background-color: var(--surface-hover);
+}
+
+.detail-hero-card {
   position: relative;
   overflow: hidden;
-  border-bottom: 1px solid var(--border);
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
 }
 
 .detail-backdrop {
@@ -745,40 +857,18 @@
   inset: 0;
   background-size: cover;
   background-position: center;
-  filter: blur(28px) brightness(0.28);
-  transform: scale(1.15);
+  filter: blur(32px) brightness(0.32);
+  transform: scale(1.18);
   pointer-events: none;
 }
 
-.detail-hero-inner {
-  position: relative;
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 20px 20px 32px;
-}
-
-.back-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background-color: rgba(24, 24, 30, 0.8);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 7px 12px;
-  font-size: 13px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  margin-bottom: 20px;
-  transition: border-color 0.15s ease;
-}
-
-.back-button:hover {
-  border-color: var(--accent);
+[data-theme="light"] .detail-backdrop {
+  filter: blur(34px) opacity(0.16);
 }
 
 .detail-layout {
+  position: relative;
+  z-index: 1;
   display: flex;
   gap: 28px;
   align-items: flex-start;
@@ -811,15 +901,15 @@
 }
 
 .detail-status {
-  background-color: rgba(230, 57, 70, 0.18);
-  color: #FF7A85;
-  border: 1px solid rgba(230, 57, 70, 0.35);
+  background-color: var(--surface-hover);
+  color: var(--text);
+  border: 1px solid var(--border);
   text-transform: uppercase;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.05em;
   padding: 2px 8px;
-  border-radius: 4px;
+  border-radius: 999px;
 }
 
 .detail-title {
@@ -858,18 +948,18 @@
   align-items: center;
   gap: 8px;
   padding: 9px 18px;
-  border-radius: 6px;
+  border-radius: 999px;
   background-color: var(--accent);
   border: 1px solid var(--accent);
-  color: #FFFFFF;
+  color: var(--accent-text);
   font-size: 13px;
   font-weight: 700;
   text-decoration: none;
-  transition: filter 0.15s ease;
+  transition: opacity 0.15s ease;
 }
 
 .read-first-cta:hover {
-  filter: brightness(1.1);
+  opacity: 0.9;
 }
 
 .favorite-cta {
@@ -877,9 +967,9 @@
   align-items: center;
   gap: 8px;
   padding: 9px 16px;
-  border-radius: 6px;
+  border-radius: 999px;
   border: 1px solid var(--border);
-  background-color: rgba(24, 24, 30, 0.9);
+  background-color: var(--bg);
   color: var(--text);
   font-size: 13px;
   font-weight: 700;
@@ -895,7 +985,7 @@
 .favorite-cta.active {
   background-color: var(--accent);
   border-color: var(--accent);
-  color: #FFFFFF;
+  color: var(--accent-text);
 }
 
 .empty-favorites {
@@ -926,7 +1016,7 @@
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--text);
-  background-color: rgba(24, 24, 30, 0.85);
+  background-color: var(--bg);
   border: 1px solid var(--border);
   padding: 4px 10px;
   border-radius: 999px;
@@ -934,7 +1024,8 @@
 
 .detail-description {
   margin-top: 16px;
-  color: #D4D4DC;
+  color: var(--text);
+  opacity: 0.88;
   font-size: 0.94rem;
   line-height: 1.6;
   max-width: 720px;
@@ -957,14 +1048,15 @@
   cursor: pointer;
 }
 
-/* Two-column Detail Content (MANGA Plus style) */
+/* Two-column Detail Content (Aligned top edges) */
+.chapters-wrapper {
+  padding-top: 28px;
+}
+
 .detail-content-grid {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 28px 20px 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 290px;
-  gap: 28px;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
   align-items: start;
 }
 
@@ -976,14 +1068,12 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  position: sticky;
-  top: 76px;
 }
 
 .sidebar-card {
   background-color: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 12px;
   padding: 16px;
 }
 
@@ -997,13 +1087,13 @@
 
 .sidebar-lang-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
 }
 
 .sidebar-lang-btn {
-  padding: 8px 10px;
-  border-radius: 6px;
+  padding: 8px 6px;
+  border-radius: 8px;
   border: 1px solid var(--border);
   background-color: var(--bg);
   color: var(--text-muted);
@@ -1016,13 +1106,13 @@
 
 .sidebar-lang-btn:hover {
   color: var(--text);
-  border-color: #424250;
+  border-color: #555555;
 }
 
 .sidebar-lang-btn.active {
   background-color: var(--accent);
   border-color: var(--accent);
-  color: #FFFFFF;
+  color: var(--accent-text);
 }
 
 .series-info-list {
@@ -1120,7 +1210,7 @@
 
 .lang-tab.active {
   background-color: var(--accent);
-  color: #FFFFFF;
+  color: var(--accent-text);
 }
 
 .sort-button {
@@ -1155,7 +1245,10 @@
 .chapter-scroll-box {
   max-height: 640px;
   overflow-y: auto;
-  padding-right: 6px;
+  padding: 10px;
+  background-color: transparent;
+  border: 1px solid var(--border);
+  border-radius: 10px;
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
 }
@@ -1241,7 +1334,7 @@
 
 .chapter-title {
   font-size: 0.86rem;
-  color: #D4D4DC;
+  color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1259,9 +1352,10 @@
   font-size: 11px;
   font-weight: 700;
   padding: 5px 10px;
-  border-radius: 4px;
-  background-color: rgba(230, 57, 70, 0.16);
-  color: #FF7A85;
+  border-radius: 999px;
+  background-color: var(--surface-hover);
+  color: var(--text);
+  border: 1px solid var(--border);
   flex-shrink: 0;
 }
 
@@ -1271,11 +1365,11 @@
   border: 1px solid var(--border);
 }
 
-/* Chapter Reader */
+/* Chapter Reader (always dark cinema mode) */
 .reader-page {
   min-height: 100dvh;
   background-color: #09090B;
-  color: var(--text);
+  color: #F5F5F5;
   position: relative;
 }
 
@@ -1284,19 +1378,20 @@
   left: 0;
   right: 0;
   z-index: 40;
-  background-color: rgba(13, 13, 16, 0.92);
+  background-color: rgba(13, 13, 16, 0.94);
+  color: #F5F5F5;
   backdrop-filter: blur(10px);
   transition: transform 0.2s ease, opacity 0.2s ease;
 }
 
 .reader-hud.top {
   top: 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid #2A2A2E;
 }
 
 .reader-hud.bottom {
   bottom: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid #2A2A2E;
 }
 
 .reader-hud.top.hidden {
@@ -1334,9 +1429,9 @@
   gap: 5px;
   padding: 7px 11px;
   border-radius: 6px;
-  border: 1px solid var(--border);
-  background-color: var(--surface);
-  color: var(--text);
+  border: 1px solid #333333;
+  background-color: #1F1F1F;
+  color: #F5F5F5;
   font-size: 13px;
   font-weight: 600;
   font-family: inherit;
@@ -1346,7 +1441,7 @@
 }
 
 .reader-back-btn:hover {
-  border-color: var(--accent);
+  border-color: #FFFFFF;
 }
 
 .reader-titles {
@@ -1358,6 +1453,7 @@
 .reader-manga-name {
   font-size: 13px;
   font-weight: 700;
+  color: #F5F5F5;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1365,7 +1461,7 @@
 
 .reader-chapter-name {
   font-size: 12px;
-  color: var(--text-muted);
+  color: #9A9A9A;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1384,9 +1480,9 @@
   gap: 5px;
   padding: 7px 10px;
   border-radius: 6px;
-  border: 1px solid var(--border);
-  background-color: var(--surface);
-  color: var(--text);
+  border: 1px solid #333333;
+  background-color: #1F1F1F;
+  color: #F5F5F5;
   font-size: 12px;
   font-weight: 600;
   font-family: inherit;
@@ -1394,7 +1490,7 @@
 }
 
 .reader-chip:hover {
-  border-color: var(--accent);
+  border-color: #FFFFFF;
 }
 
 .reader-stage {
@@ -1478,9 +1574,9 @@
   gap: 4px;
   padding: 7px 12px;
   border-radius: 6px;
-  border: 1px solid var(--border);
-  background-color: var(--surface);
-  color: var(--text);
+  border: 1px solid #333333;
+  background-color: #1F1F1F;
+  color: #F5F5F5;
   font-size: 12px;
   font-weight: 600;
   font-family: inherit;
@@ -1489,7 +1585,7 @@
 }
 
 .reader-nav-btn:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: #FFFFFF;
 }
 
 .reader-nav-btn:disabled {
@@ -1507,7 +1603,7 @@
 .reader-page-counter {
   font-size: 12px;
   font-weight: 600;
-  color: var(--text-muted);
+  color: #9A9A9A;
   white-space: nowrap;
 }
 
@@ -1517,14 +1613,406 @@
   cursor: pointer;
 }
 
-@media (max-width: 860px) {
-  .detail-content-grid {
-    grid-template-columns: 1fr;
-  }
+/* Similar Manga Recommendations (compact strip) */
+.recommendations-section {
+  margin-top: 32px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border);
+}
 
-  .detail-sidebar {
-    position: static;
-  }
+.recommendations-title {
+  margin: 0 0 12px;
+  font-family: "Outfit", sans-serif;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.recommendations-row {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.rec-card-wrap {
+  width: 126px;
+  flex-shrink: 0;
+}
+
+/* Dedicated Settings Page */
+.settings-page {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 20px 24px 56px;
+}
+
+.settings-page-title {
+  margin: 0 0 20px;
+  font-family: "Outfit", sans-serif;
+  font-size: 1.7rem;
+  font-weight: 800;
+}
+
+.settings-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-divider {
+  height: 1px;
+  background-color: var(--border);
+}
+
+.danger-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  background-color: transparent;
+  color: #EF4444;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.danger-button:hover {
+  background-color: rgba(239, 68, 68, 0.12);
+}
+
+.danger-button.solid {
+  background-color: #DC2626;
+  border-color: #DC2626;
+  color: #FFFFFF;
+}
+
+.nav-user-link {
+  text-decoration: none;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.auth-switch {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* Full-page Auth Screen (FlojerApp style) */
+.auth-page {
+  min-height: 100dvh;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 20px 20px 40px;
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-top-bar {
+  margin-bottom: 12px;
+}
+
+.auth-shell {
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.auth-brand-header {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.auth-brand {
+  margin: 0;
+  font-family: "Outfit", sans-serif;
+  font-size: 2.4rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.auth-subtitle {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.auth-card {
+  width: 100%;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.auth-form-title {
+  margin: 0 0 4px;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.auth-input {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background-color: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  font-family: inherit;
+  transition: border-color 0.15s ease;
+}
+
+.auth-input::placeholder {
+  color: var(--text-muted);
+}
+
+.auth-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.password-wrap {
+  position: relative;
+}
+
+.password-input {
+  padding-right: 68px;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0 14px;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.password-toggle:hover {
+  color: var(--text);
+}
+
+.auth-error {
+  margin: 0;
+  text-align: center;
+  font-size: 12px;
+  color: #EF4444;
+}
+
+.auth-submit-btn {
+  width: 100%;
+  padding: 12px;
+  border-radius: 14px;
+  border: none;
+  background-color: var(--accent);
+  color: var(--accent-text);
+  font-size: 14px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.auth-submit-btn:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.auth-submit-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.auth-divider span:first-child,
+.auth-divider span:last-child {
+  flex: 1;
+  height: 1px;
+  background-color: var(--border);
+}
+
+.oauth-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.oauth-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background-color: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.oauth-btn:hover {
+  border-color: var(--accent);
+  background-color: var(--surface-hover);
+}
+
+.auth-switch-btn {
+  margin-top: 4px;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-family: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.auth-switch-btn:hover {
+  color: var(--text);
+}
+
+.full-width {
+  width: 100%;
+  justify-content: center;
+}
+
+.contribute-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background-color: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.contribute-link:hover {
+  border-color: var(--accent);
+  background-color: var(--surface-hover);
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background-color: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.settings-modal {
+  width: 100%;
+  max-width: 400px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-title {
+  margin: 0;
+  font-family: "Outfit", sans-serif;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.settings-body {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.settings-label {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.settings-desc {
+  margin: 2px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.theme-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+@media (max-width: 860px) {
   .navbar-inner {
     flex-wrap: wrap;
     gap: 10px;
@@ -1552,14 +2040,18 @@
     gap: 18px;
   }
 
-  .nav-search-form {
-    width: 170px;
+  .nav-search-popover {
+    width: 240px;
   }
 
   .profile-button {
     padding: 7px 10px;
     font-size: 13px;
     gap: 5px;
+  }
+
+  .detail-content-grid {
+    grid-template-columns: 1fr;
   }
 }
 
