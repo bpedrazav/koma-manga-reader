@@ -140,39 +140,37 @@ export function App() {
             </div>
 
             <div className="navbar-right">
-              <div className="nav-search-anchor">
+              {searchOpen ? (
+                <form className="nav-search-inline" onSubmit={handleSubmit}>
+                  <Search size={15} className="nav-search-icon" />
+                  <input
+                    ref={searchInputRef}
+                    className="nav-search-input"
+                    type="text"
+                    placeholder={t("searchPlaceholder")}
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="nav-search-close"
+                    onClick={handleCloseSearch}
+                    aria-label="Close search"
+                  >
+                    <X size={15} />
+                  </button>
+                </form>
+              ) : (
                 <button
                   type="button"
-                  className={`nav-icon-button ${searchOpen ? "active" : ""}`}
-                  onClick={() => setSearchOpen((prev) => !prev)}
+                  className="nav-icon-button"
+                  onClick={() => setSearchOpen(true)}
                   aria-label="Open search"
                   title="Search"
                 >
                   <Search size={19} />
                 </button>
-
-                {searchOpen && (
-                  <form className="nav-search-popover" onSubmit={handleSubmit}>
-                    <Search size={16} className="nav-search-icon" />
-                    <input
-                      ref={searchInputRef}
-                      className="nav-search-input"
-                      type="text"
-                      placeholder={t("searchPlaceholder")}
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      className="nav-search-close"
-                      onClick={handleCloseSearch}
-                      aria-label="Close search"
-                    >
-                      <X size={16} />
-                    </button>
-                  </form>
-                )}
-              </div>
+              )}
 
               <Link
                 to="/settings"
