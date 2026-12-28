@@ -232,6 +232,7 @@ app.get('/api/manga/:id/chapters', async (req, res) => {
       mdReadable.length === 0 ||
       mdResult.data.some((ch) => Boolean(ch.externalUrl)) ||
       lang === 'en' ||
+      lang === 'es' ||
       lang === 'all';
 
     // 2. Complement missing chapters from WeebCentral + MangaPill
