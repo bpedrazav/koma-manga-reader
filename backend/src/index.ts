@@ -54,6 +54,9 @@ const ALLOWED_IMAGE_HOST_SUFFIXES = [
   'mangapill.com',
   'mangadex.org',
   'planeptune.us',
+  'lowee.us',
+  'leanbox.us',
+  'lastation.us',
   'weebcentral.com',
   'compsci88.com',
 ];
@@ -157,7 +160,8 @@ app.get('/api/manga', async (req, res) => {
 
 app.get('/api/manga/:id', async (req, res) => {
   try {
-    const detail = await fetchMangaDetail(req.params.id);
+    const uiLang = req.query.uiLang === 'es' ? 'es' : 'en';
+    const detail = await fetchMangaDetail(req.params.id, uiLang);
     res.json({ data: detail });
   } catch (error) {
     console.error('Error fetching manga detail:', error);

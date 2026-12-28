@@ -108,14 +108,20 @@ interface MangaDexChapter {
 
 let cachedGenres: GenreTag[] | null = null;
 
-function pickLocalizedText(map: Record<string, string> | undefined): string {
+function pickLocalizedText(
+  map: Record<string, string> | undefined,
+  preferredLang: 'en' | 'es' = 'en'
+): string {
   if (!map) return '';
+  if (preferredLang === 'es') {
+    return map.es || map['es-la'] || map.en || map['ja-ro'] || Object.values(map)[0] || '';
+  }
   return map.en || map['ja-ro'] || map.es || Object.values(map)[0] || '';
 }
 
 function cleanDescription(raw: string): string {
   return raw
-    .split(/\n---\s*\n|\n\*\*Links:\*\*/i)[0]
+    .split(/\r?\n\s*---[\s\S]*|\r?\n\s*\*\*(?:Links|Official|Note|Awards)[\s\S]*/i)[0]
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .trim();
 }
@@ -132,7 +138,9 @@ function mapMangaItem(item: MangaDexManga): MangaSummary {
   return {
     id: item.id,
     title: pickLocalizedText(item.attributes.title) || 'Untitled',
-    description: cleanDescription(pickLocalizedText(item.attributes.description)),
+    description: cleanDescription(
+      pickLocalizedText(item.attributes.description)
+    ),
     status: item.attributes.status || 'unknown',
     year: item.attributes.year ?? null,
     coverUrl: buildCoverUrl(item.id, coverRel?.attributes?.fileName, 256),
@@ -425,7 +433,10 @@ export async function fetchMangaList(options: MangaQueryOptions = {}): Promise<M
   };
 }
 
-export async function fetchMangaDetail(mangaId: string): Promise<MangaDetail> {
+export async function fetchMangaDetail(
+  mangaId: string,
+  preferredLang: 'en' | 'es' = 'en'
+): Promise<MangaDetail> {
   const params = new URLSearchParams();
   params.append('includes[]', 'cover_art');
   params.append('includes[]', 'author');
@@ -455,7 +466,9 @@ export async function fetchMangaDetail(mangaId: string): Promise<MangaDetail> {
   return {
     id: item.id,
     title: pickLocalizedText(item.attributes.title) || 'Untitled',
-    description: cleanDescription(pickLocalizedText(item.attributes.description)),
+    description: cleanDescription(
+      pickLocalizedText(item.attributes.description, preferredLang)
+    ),
     status: item.attributes.status || 'unknown',
     year: item.attributes.year ?? null,
     originalLanguage: item.attributes.originalLanguage || 'ja',
