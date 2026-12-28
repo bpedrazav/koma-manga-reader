@@ -923,10 +923,168 @@ export async function fetchChapterPageImage(
   });
 }
 
+const RECOMMENDATIONS_CACHE_TTL_MS = 30 * 60 * 1000;
+const recommendationsCache = new Map<
+  string,
+  { expiresAt: number; data: MangaSummary[] }
+>();
+
+const ANILIST_REC_QUERY = `
+query ($search: String) {
+  Media(search: $search, type: MANGA) {
+    recommendations(sort: RATING_DESC, perPage: 16) {
+      nodes {
+        rating
+        mediaRecommendation {
+          title { romaji english }
+          format
+        }
+      }
+    }
+  }
+}`;
+
+async function fetchAniListRecommendedTitles(title: string): Promise<string[]> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 7000);
+  try {
+    const res = await fetch('https://graphql.anilist.co', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        query: ANILIST_REC_QUERY,
+        variables: { search: title },
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      data?: {
+        Media?: {
+          recommendations?: {
+            nodes?: Array<{
+              rating?: number | null;
+              mediaRecommendation?: {
+                title?: { romaji?: string | null; english?: string | null } | null;
+                format?: string | null;
+              } | null;
+            }> | null;
+          } | null;
+        } | null;
+      };
+    };
+
+    const nodes = json.data?.Media?.recommendations?.nodes ?? [];
+    const titles: string[] = [];
+    for (const node of nodes) {
+      if ((node.rating ?? 0) <= 0) continue;
+      const rec = node.mediaRecommendation;
+      if (!rec) continue;
+      if (rec.format && rec.format !== 'MANGA' && rec.format !== 'ONE_SHOT') {
+        continue;
+      }
+      const bestTitle = rec.title?.english || rec.title?.romaji;
+      if (bestTitle) titles.push(bestTitle);
+    }
+    return titles;
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function normalizeRecTitle(input: string): string {
+  return input
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+async function resolveMangaDexByTitle(title: string): Promise<MangaSummary | null> {
+  const params = new URLSearchParams();
+  params.set('title', title);
+  params.set('limit', '8');
+  params.append('includes[]', 'cover_art');
+  params.append('contentRating[]', 'safe');
+  params.append('contentRating[]', 'suggestive');
+  params.set('hasAvailableChapters', 'true');
+  params.set('order[followedCount]', 'desc');
+
+  try {
+    const res = await fetch(`${MANGADEX_API}/manga?${params.toString()}`, {
+      headers: {
+        'User-Agent': USER_AGENT,
+        Accept: 'application/json',
+      },
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as { data?: MangaDexManga[] };
+    const candidates = json.data ?? [];
+    if (candidates.length === 0) return null;
+
+    const targetNorm = normalizeRecTitle(title);
+    let bestItem: MangaDexManga | null = null;
+    let bestScore = -1;
+
+    for (const item of candidates) {
+      const allTitles = [
+        ...Object.values(item.attributes.title ?? {}),
+        ...(item.attributes.altTitles ?? []).flatMap((alt) => Object.values(alt)),
+      ];
+      let score = 0;
+      for (const t of allTitles) {
+        const norm = normalizeRecTitle(t);
+        if (!norm) continue;
+        if (norm === targetNorm) {
+          score = Math.max(score, 100);
+        } else if (
+          norm.startsWith(`${targetNorm} `) &&
+          targetNorm.split(' ').length >= 2
+        ) {
+          score = Math.max(score, 65);
+        }
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestItem = item;
+      }
+    }
+
+    if (!bestItem || bestScore < 60) return null;
+    return mapMangaItem(bestItem);
+  } catch {
+    return null;
+  }
+}
+
+interface MangaDexDetailedItem extends Omit<MangaDexManga, 'attributes'> {
+  attributes: Omit<MangaDexManga['attributes'], 'tags'> & {
+    publicationDemographic?: string | null;
+    tags: Array<{
+      id: string;
+      attributes: {
+        name: Record<string, string>;
+        group?: string;
+      };
+    }>;
+  };
+}
+
 export async function fetchMangaRecommendations(
   mangaId: string,
   limit = 12
 ): Promise<MangaSummary[]> {
+  const cached = recommendationsCache.get(mangaId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data.slice(0, limit);
+  }
+
   const mangaRes = await fetch(
     `${MANGADEX_API}/manga/${encodeURIComponent(mangaId)}`,
     {
@@ -939,44 +1097,118 @@ export async function fetchMangaRecommendations(
   if (!mangaRes.ok) return [];
 
   const mangaJson = (await mangaRes.json()) as {
-    data: {
-      attributes: {
-        tags: Array<{ id: string; attributes: { group: string } }>;
-      };
-    };
+    data: MangaDexDetailedItem;
   };
+  const sourceAttrs = mangaJson.data.attributes;
+  const sourceTitle = mapMangaItem(mangaJson.data).title;
+  const sourceTagIds = new Set(sourceAttrs.tags.map((t) => t.id));
+  const sourceDemographic = sourceAttrs.publicationDemographic ?? null;
+  const sourceLang = sourceAttrs.originalLanguage;
+  const isSourceIsekai = sourceAttrs.tags.some(
+    (t) => t.attributes.name.en?.toLowerCase() === 'isekai'
+  );
 
-  const genreTagIds = mangaJson.data.attributes.tags
-    .filter((t) => t.attributes.group === 'genre')
-    .slice(0, 3)
-    .map((t) => t.id);
+  const collected: MangaSummary[] = [];
+  const seenIds = new Set<string>([mangaId]);
 
-  const params = new URLSearchParams();
-  params.set('limit', String(limit + 4));
-  params.append('includes[]', 'cover_art');
-  params.append('contentRating[]', 'safe');
-  params.append('contentRating[]', 'suggestive');
-  params.set('hasAvailableChapters', 'true');
-  params.set('order[followedCount]', 'desc');
-
-  if (genreTagIds.length > 0) {
-    params.set('includedTagsMode', 'OR');
-    for (const tagId of genreTagIds) {
-      params.append('includedTags[]', tagId);
+  // 1. Primary: AniList community recommendations resolved on MangaDex
+  if (sourceTitle) {
+    const recTitles = await fetchAniListRecommendedTitles(sourceTitle);
+    const resolved = await Promise.all(
+      recTitles.slice(0, limit).map((t) => resolveMangaDexByTitle(t))
+    );
+    for (const item of resolved) {
+      if (item && !seenIds.has(item.id)) {
+        seenIds.add(item.id);
+        collected.push(item);
+      }
     }
   }
 
-  const listRes = await fetch(`${MANGADEX_API}/manga?${params.toString()}`, {
-    headers: {
-      'User-Agent': USER_AGENT,
-      Accept: 'application/json',
-    },
-  });
-  if (!listRes.ok) return [];
+  // 2. Fallback: Strict MangaDex similarity by shared tags + demographic + language
+  if (collected.length < limit) {
+    const specificTags = sourceAttrs.tags
+      .filter((t) => t.attributes.group === 'theme' || t.attributes.group === 'genre')
+      .sort((a, b) => {
+        // Prefer specific themes (Historical, Psychological, Gore, etc.) before broad genres
+        if (a.attributes.group !== b.attributes.group) {
+          return a.attributes.group === 'theme' ? -1 : 1;
+        }
+        return 0;
+      })
+      .slice(0, 2)
+      .map((t) => t.id);
 
-  const listJson = (await listRes.json()) as { data: MangaDexManga[] };
-  return listJson.data
-    .filter((item) => item.id !== mangaId)
-    .slice(0, limit)
-    .map(mapMangaItem);
+    const params = new URLSearchParams();
+    params.set('limit', '35');
+    params.append('includes[]', 'cover_art');
+    params.append('contentRating[]', 'safe');
+    params.append('contentRating[]', 'suggestive');
+    params.set('hasAvailableChapters', 'true');
+    params.set('order[followedCount]', 'desc');
+
+    if (sourceDemographic) {
+      params.append('publicationDemographic[]', sourceDemographic);
+    }
+    if (specificTags.length > 0) {
+      params.set('includedTagsMode', 'AND');
+      for (const tagId of specificTags) {
+        params.append('includedTags[]', tagId);
+      }
+    }
+
+    try {
+      const listRes = await fetch(`${MANGADEX_API}/manga?${params.toString()}`, {
+        headers: {
+          'User-Agent': USER_AGENT,
+          Accept: 'application/json',
+        },
+      });
+      if (listRes.ok) {
+        const listJson = (await listRes.json()) as { data: MangaDexDetailedItem[] };
+        const scored = listJson.data
+          .filter((item) => !seenIds.has(item.id))
+          .filter((item) => {
+            if (isSourceIsekai) return true;
+            return !item.attributes.tags.some(
+              (t) => t.attributes.name.en?.toLowerCase() === 'isekai'
+            );
+          })
+          .map((item) => {
+            let score = 0;
+            for (const tag of item.attributes.tags) {
+              if (sourceTagIds.has(tag.id)) {
+                score += tag.attributes.group === 'theme' ? 3 : 2;
+              }
+            }
+            if (
+              sourceDemographic &&
+              item.attributes.publicationDemographic === sourceDemographic
+            ) {
+              score += 3;
+            }
+            if (sourceLang && item.attributes.originalLanguage === sourceLang) {
+              score += 2;
+            }
+            return { item, score };
+          })
+          .sort((a, b) => b.score - a.score);
+
+        for (const entry of scored) {
+          if (collected.length >= limit) break;
+          seenIds.add(entry.item.id);
+          collected.push(mapMangaItem(entry.item));
+        }
+      }
+    } catch {
+      // Ignore fallback error
+    }
+  }
+
+  recommendationsCache.set(mangaId, {
+    expiresAt: Date.now() + RECOMMENDATIONS_CACHE_TTL_MS,
+    data: collected,
+  });
+
+  return collected.slice(0, limit);
 }
