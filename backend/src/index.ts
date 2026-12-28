@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
@@ -287,11 +288,12 @@ app.get('/api/manga/:id/chapters', async (req, res) => {
 
       if (backupLists.length > 0) {
         const merged = mergeChapters(mdResult.data, backupLists, order);
+        const hasSpanish = merged.some((ch) => ch.language === 'es' || ch.language === 'es-la');
         const stillNeedsLangNote =
-          lang === 'es' && mdReadable.length === 0 && merged.length > 0;
+          lang === 'es' && !hasSpanish && merged.length > 0;
         res.json({
           data: merged,
-          activeLanguage: stillNeedsLangNote ? 'en' : mdResult.activeLanguage,
+          activeLanguage: stillNeedsLangNote ? 'en' : hasSpanish ? 'es' : mdResult.activeLanguage,
           fallbackFrom: stillNeedsLangNote ? 'es' : mdResult.fallbackFrom,
         });
         return;
