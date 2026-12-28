@@ -51,7 +51,22 @@ export function MangaDetailPage() {
 
   const [chapters, setChapters] = useState<ChapterSummary[]>([]);
   const [chaptersLoading, setChaptersLoading] = useState(true);
-  const [lang, setLang] = useState<string>("en");
+  const [lang, setLang] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem("koma:chapter-lang");
+      return saved === "es" || saved === "all" || saved === "en" ? saved : "en";
+    } catch {
+      return "en";
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("koma:chapter-lang", lang);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [lang]);
   const [fallbackNote, setFallbackNote] = useState<string | null>(null);
   const [order, setOrder] = useState<"desc" | "asc">("asc");
   const [showFullDesc, setShowFullDesc] = useState(false);

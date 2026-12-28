@@ -251,6 +251,7 @@ app.get('/api/manga/:id/chapters', async (req, res) => {
 
       const uniqueTitles = [...new Set(candidateTitles)];
       const backupLists: ChapterSummary[][] = [];
+      let esMatched = false;
 
       // Try external Spanish provider first if configured and user wants ES or All
       if (hasExternalSpanishProvider() && (lang === 'es' || lang === 'all')) {
@@ -263,6 +264,7 @@ app.get('/api/manga/:id/chapters', async (req, res) => {
             );
             if (esChapters.length > 0) {
               backupLists.push(esChapters);
+              esMatched = true;
               break;
             }
           } catch {
@@ -271,17 +273,19 @@ app.get('/api/manga/:id/chapters', async (req, res) => {
         }
       }
 
-      // Try WeebCentral first, then MangaPill, using the first matching title for each
-      for (const loader of [fetchWeebCentralChapters, fetchMangaPillChapters]) {
-        for (const candidate of uniqueTitles) {
-          try {
-            const chapters = await loader(candidate, order, defaultThumb);
-            if (chapters.length > 0) {
-              backupLists.push(chapters);
-              break;
+      // Try WeebCentral first, then MangaPill (skip when Spanish-only already matched)
+      if (!(lang === 'es' && esMatched)) {
+        for (const loader of [fetchWeebCentralChapters, fetchMangaPillChapters]) {
+          for (const candidate of uniqueTitles) {
+            try {
+              const chapters = await loader(candidate, order, defaultThumb);
+              if (chapters.length > 0) {
+                backupLists.push(chapters);
+                break;
+              }
+            } catch {
+              // Try next title / provider
             }
-          } catch {
-            // Try next title / provider
           }
         }
       }
