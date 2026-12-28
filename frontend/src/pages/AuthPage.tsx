@@ -21,6 +21,19 @@ export function AuthPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [providers, setProviders] = useState({ google: false, github: false });
+  const [bgCoverUrl, setBgCoverUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch("/api/manga?category=ranking&limit=1", { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { data?: Array<{ coverUrl?: string | null }> } | null) => {
+        const url = json?.data?.[0]?.coverUrl;
+        if (url) setBgCoverUrl(apiUrl(url));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const paramMode = searchParams.get("mode");
@@ -114,25 +127,24 @@ export function AuthPage() {
 
   return (
     <main className="auth-page">
-      <div className="auth-top-bar">
-        <Link to="/" className="back-button">
-          <ArrowLeft size={15} />
-          <span>{t("back")}</span>
-        </Link>
-      </div>
+      {bgCoverUrl && (
+        <div
+          className="auth-backdrop"
+          style={{ backgroundImage: `url(${bgCoverUrl})` }}
+          aria-hidden="true"
+        />
+      )}
 
       <div className="auth-shell">
+        <div className="auth-shell-top">
+          <Link to="/" className="back-button">
+            <ArrowLeft size={15} />
+            <span>{t("back")}</span>
+          </Link>
+        </div>
+
         <div className="auth-brand-header">
           <h1 className="auth-brand">KOMA</h1>
-          <p className="auth-subtitle">
-            {mode === "register"
-              ? uiLang === "es"
-                ? "Crea tu cuenta para guardar tu progreso"
-                : "Create your account to sync your reading"
-              : uiLang === "es"
-                ? "Inicia sesión para continuar leyendo"
-                : "Sign in to continue reading"}
-          </p>
         </div>
 
         <form className="auth-card" onSubmit={handleSubmit}>

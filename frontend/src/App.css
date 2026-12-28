@@ -1724,28 +1724,50 @@
 
 /* Full-page Auth Screen (FlojerApp style) */
 .auth-page {
+  position: relative;
+  overflow: hidden;
   min-height: 100dvh;
-  max-width: 460px;
-  margin: 0 auto;
-  padding: 20px 20px 40px;
+  padding: 24px 20px;
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  justify-content: center;
 }
 
-.auth-top-bar {
-  margin-bottom: 12px;
+.auth-backdrop {
+  position: fixed;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(42px) brightness(0.24);
+  transform: scale(1.2);
+  pointer-events: none;
+  z-index: 0;
+}
+
+[data-theme="light"] .auth-backdrop {
+  filter: blur(42px) opacity(0.16);
 }
 
 .auth-shell {
-  margin: auto 0;
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 420px;
   display: flex;
   flex-direction: column;
   align-items: center;
 }
 
+.auth-shell-top {
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+  margin-bottom: 14px;
+}
+
 .auth-brand-header {
   text-align: center;
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 
 .auth-brand {

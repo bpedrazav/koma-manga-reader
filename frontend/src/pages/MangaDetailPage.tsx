@@ -43,7 +43,7 @@ function formatChapterLabel(ch: ChapterSummary): string {
 export function MangaDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { isFavorite, toggleFavorite } = useFavorites();
-  const { t } = useUiLang();
+  const { uiLang, t } = useUiLang();
 
   const [manga, setManga] = useState<MangaDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(true);
@@ -66,9 +66,10 @@ export function MangaDetailPage() {
       setDetailLoading(true);
       setDetailError(null);
       try {
-        const res = await fetch(apiUrl(`/api/manga/${encodeURIComponent(id!)}`), {
-          signal: controller.signal,
-        });
+        const res = await fetch(
+          apiUrl(`/api/manga/${encodeURIComponent(id!)}?uiLang=${uiLang}`),
+          { signal: controller.signal }
+        );
         if (!res.ok) throw new Error("Failed to load manga details.");
         const json = (await res.json()) as { data: MangaDetail };
         setManga(json.data);
@@ -84,7 +85,7 @@ export function MangaDetailPage() {
 
     loadDetail();
     return () => controller.abort();
-  }, [id]);
+  }, [id, uiLang]);
 
   useEffect(() => {
     if (!id) return;
