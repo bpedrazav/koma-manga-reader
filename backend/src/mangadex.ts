@@ -433,6 +433,29 @@ export async function fetchMangaList(options: MangaQueryOptions = {}): Promise<M
   };
 }
 
+const esDescriptionCache = new Map<string, string>();
+
+async function translateToSpanish(text: string): Promise<string> {
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+  const snippet = trimmed.length > 1500 ? `${trimmed.slice(0, 1500)}...` : trimmed;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4500);
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=${encodeURIComponent(snippet)}`;
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) return trimmed;
+    const json = (await res.json()) as unknown;
+    if (!Array.isArray(json) || !Array.isArray(json[0])) return trimmed;
+    const translated = (json[0] as Array<[string?]>).map((part) => part?.[0] ?? '').join('');
+    return translated.trim() || trimmed;
+  } catch {
+    return trimmed;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export async function fetchMangaDetail(
   mangaId: string,
   preferredLang: 'en' | 'es' = 'en'
@@ -463,12 +486,26 @@ export async function fetchMangaDetail(
     .map((entry) => entry.en || entry.es || entry['es-la'])
     .filter((t): t is string => Boolean(t));
 
+  let description = cleanDescription(
+    pickLocalizedText(item.attributes.description, preferredLang)
+  );
+  const hasNativeEsDesc = Boolean(
+    item.attributes.description?.es || item.attributes.description?.['es-la']
+  );
+  if (preferredLang === 'es' && !hasNativeEsDesc && description) {
+    const cachedDesc = esDescriptionCache.get(item.id);
+    if (cachedDesc) {
+      description = cachedDesc;
+    } else {
+      description = await translateToSpanish(description);
+      esDescriptionCache.set(item.id, description);
+    }
+  }
+
   return {
     id: item.id,
     title: pickLocalizedText(item.attributes.title) || 'Untitled',
-    description: cleanDescription(
-      pickLocalizedText(item.attributes.description, preferredLang)
-    ),
+    description,
     status: item.attributes.status || 'unknown',
     year: item.attributes.year ?? null,
     originalLanguage: item.attributes.originalLanguage || 'ja',

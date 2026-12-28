@@ -54,10 +54,11 @@ export function MangaDetailPage() {
   const [lang, setLang] = useState<string>(() => {
     try {
       const saved = localStorage.getItem("koma:chapter-lang");
-      return saved === "es" || saved === "all" || saved === "en" ? saved : "en";
+      if (saved === "es" || saved === "all" || saved === "en") return saved;
     } catch {
-      return "en";
+      // Ignore storage errors
     }
+    return uiLang;
   });
 
   useEffect(() => {

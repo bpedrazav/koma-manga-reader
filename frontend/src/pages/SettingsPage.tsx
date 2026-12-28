@@ -21,6 +21,15 @@ export function SettingsPage({
   const [deleting, setDeleting] = useState(false);
   const [accountError, setAccountError] = useState<string | null>(null);
 
+  function handleSelectUiLang(next: "en" | "es") {
+    setUiLang(next);
+    try {
+      localStorage.setItem("koma:chapter-lang", next);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
   async function handleDelete() {
     setDeleting(true);
     setAccountError(null);
@@ -83,14 +92,14 @@ export function SettingsPage({
               <button
                 type="button"
                 className={`lang-tab ${uiLang === "en" ? "active" : ""}`}
-                onClick={() => setUiLang("en")}
+                onClick={() => handleSelectUiLang("en")}
               >
                 English
               </button>
               <button
                 type="button"
                 className={`lang-tab ${uiLang === "es" ? "active" : ""}`}
-                onClick={() => setUiLang("es")}
+                onClick={() => handleSelectUiLang("es")}
               >
                 Español
               </button>
