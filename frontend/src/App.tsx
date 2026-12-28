@@ -181,12 +181,7 @@ export function App() {
                 <Settings size={18} />
               </Link>
 
-              {user ? (
-                <Link to="/settings" className="profile-button nav-user-link">
-                  <User size={16} />
-                  <span>{user.username}</span>
-                </Link>
-              ) : (
+              {!user && (
                 <div className="navbar-actions">
                   <Link
                     to="/auth?mode=register"
