@@ -2026,6 +2026,24 @@
   gap: 5px;
 }
 
+@media (min-width: 1120px) {
+  .navbar-left {
+    gap: 24px;
+  }
+
+  .nav-links {
+    gap: 18px;
+  }
+
+  .nav-link {
+    font-size: 14.5px;
+  }
+
+  .nav-search-inline {
+    width: 230px;
+  }
+}
+
 @media (max-width: 860px) {
   .navbar-inner {
     flex-wrap: wrap;
@@ -2051,11 +2069,15 @@
     overflow-x: auto;
     padding-top: 4px;
     padding-bottom: 2px;
-    gap: 18px;
+    gap: 12px;
+  }
+
+  .nav-link {
+    font-size: 12.5px;
   }
 
   .nav-search-inline {
-    width: 155px;
+    width: 145px;
   }
 
   .profile-button {
