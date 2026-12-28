@@ -25,10 +25,17 @@ export function AuthPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    apiFetch("/api/manga?category=ranking&limit=1", { signal: controller.signal })
+    const featuredIds = [
+      "a1c7c817-4e59-43b7-9365-09675a149a6f", // One Piece
+      "c52b2ce3-7f95-469c-96b0-479524fb7a1a", // Jujutsu Kaisen
+      "d8a959f7-648e-4c8d-8f23-f1f3f8e129f3", // One Punch-Man
+    ];
+    const picked = featuredIds[Math.floor(Math.random() * featuredIds.length)];
+
+    apiFetch(`/api/manga/${picked}`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : null))
-      .then((json: { data?: Array<{ coverUrl?: string | null }> } | null) => {
-        const url = json?.data?.[0]?.coverUrl;
+      .then((json: { data?: { coverUrl?: string | null } } | null) => {
+        const url = json?.data?.coverUrl;
         if (url) setBgCoverUrl(apiUrl(url));
       })
       .catch(() => {});
