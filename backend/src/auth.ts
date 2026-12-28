@@ -365,27 +365,32 @@ export async function handleRegister(req: Request, res: Response): Promise<void>
     return;
   }
 
-  const users = await readUsers();
-  if (users.some((u) => u.email === email)) {
-    res.status(409).json({ error: 'An account with this email already exists.' });
-    return;
+  try {
+    const users = await readUsers();
+    if (users.some((u) => u.email === email)) {
+      res.status(409).json({ error: 'An account with this email already exists.' });
+      return;
+    }
+
+    const newUser: StoredUser = {
+      id: crypto.randomUUID(),
+      username,
+      email,
+      passwordHash: hashPassword(password),
+      provider: 'local',
+      createdAt: new Date().toISOString(),
+    };
+
+    users.push(newUser);
+    await writeUsers(users);
+
+    const token = signToken(newUser);
+    setAuthCookie(res, token);
+    res.status(201).json({ user: toPublicUser(newUser), token });
+  } catch (err) {
+    console.error('Register error:', err);
+    res.status(500).json({ error: (err as Error).message || 'Registration error.' });
   }
-
-  const newUser: StoredUser = {
-    id: crypto.randomUUID(),
-    username,
-    email,
-    passwordHash: hashPassword(password),
-    provider: 'local',
-    createdAt: new Date().toISOString(),
-  };
-
-  users.push(newUser);
-  await writeUsers(users);
-
-  const token = signToken(newUser);
-  setAuthCookie(res, token);
-  res.status(201).json({ user: toPublicUser(newUser), token });
 }
 
 export async function handleLogin(req: Request, res: Response): Promise<void> {
@@ -397,16 +402,21 @@ export async function handleLogin(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const users = await readUsers();
-  const user = users.find((u) => u.email === email);
-  if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
-    res.status(401).json({ error: 'Invalid email or password.' });
-    return;
-  }
+  try {
+    const users = await readUsers();
+    const user = users.find((u) => u.email === email);
+    if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
+      res.status(401).json({ error: 'Invalid email or password.' });
+      return;
+    }
 
-  const token = signToken(user);
-  setAuthCookie(res, token);
-  res.json({ user: toPublicUser(user), token });
+    const token = signToken(user);
+    setAuthCookie(res, token);
+    res.json({ user: toPublicUser(user), token });
+  } catch (err) {
+    console.error('Login error:', err);
+    res.status(500).json({ error: (err as Error).message || 'Authentication error.' });
+  }
 }
 
 export function handleLogout(_req: Request, res: Response): void {
