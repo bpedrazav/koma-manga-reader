@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
+import { type Collection, MongoClient } from 'mongodb';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
@@ -66,7 +67,28 @@ function verifyPassword(password: string, stored: string): boolean {
   return crypto.timingSafeEqual(derived, keyBuf);
 }
 
+const MONGODB_URI = process.env.MONGODB_URI || '';
+const MONGODB_DB = process.env.MONGODB_DB || 'koma';
+let mongoClientPromise: Promise<MongoClient> | null = null;
+
+async function getUsersCollection(): Promise<Collection<StoredUser> | null> {
+  if (!MONGODB_URI) return null;
+  if (!mongoClientPromise) {
+    const client = new MongoClient(MONGODB_URI);
+    mongoClientPromise = client.connect().catch((err) => {
+      mongoClientPromise = null;
+      throw err;
+    });
+  }
+  const client = await mongoClientPromise;
+  return client.db(MONGODB_DB).collection<StoredUser>('users');
+}
+
 async function readUsers(): Promise<StoredUser[]> {
+  const col = await getUsersCollection();
+  if (col) {
+    return col.find({}, { projection: { _id: 0 } }).toArray();
+  }
   try {
     const raw = await fs.readFile(USERS_FILE, 'utf8');
     const parsed = JSON.parse(raw);
@@ -77,6 +99,21 @@ async function readUsers(): Promise<StoredUser[]> {
 }
 
 async function writeUsers(users: StoredUser[]): Promise<void> {
+  const col = await getUsersCollection();
+  if (col) {
+    const ids = users.map((u) => u.id);
+    if (ids.length === 0) {
+      await col.deleteMany({});
+    } else {
+      await col.deleteMany({ id: { $nin: ids } });
+      await Promise.all(
+        users.map((u) =>
+          col.updateOne({ id: u.id }, { $set: u }, { upsert: true })
+        )
+      );
+    }
+    return;
+  }
   await fs.mkdir(DATA_DIR, { recursive: true });
   await fs.writeFile(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
 }

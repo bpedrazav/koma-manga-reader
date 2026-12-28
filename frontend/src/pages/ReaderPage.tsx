@@ -107,7 +107,18 @@ export function ReaderPage() {
     .filter((ch) => !ch.externalUrl)
     .sort((a, b) => Number(a.chapter ?? 0) - Number(b.chapter ?? 0));
 
-  const currentIdx = readableChapters.findIndex((ch) => ch.id === chapterId);
+  const normalizeChapterId = (raw: string) => {
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  };
+
+  const normalizedCurrentId = chapterId ? normalizeChapterId(chapterId) : "";
+  const currentIdx = readableChapters.findIndex(
+    (ch) => ch.id === chapterId || normalizeChapterId(ch.id) === normalizedCurrentId
+  );
   const prevChapter = currentIdx > 0 ? readableChapters[currentIdx - 1] : null;
   const nextChapter =
     currentIdx >= 0 && currentIdx < readableChapters.length - 1
@@ -119,7 +130,7 @@ export function ReaderPage() {
   const chapterLabel = data?.chapter ? `Ch. ${data.chapter}` : "Chapter";
 
   function goToChapter(target: ChapterSummary) {
-    navigate(`/read/${target.id}`, {
+    navigate(`/read/${encodeURIComponent(target.id)}`, {
       state: {
         chapters: chapterList,
         mangaId,
