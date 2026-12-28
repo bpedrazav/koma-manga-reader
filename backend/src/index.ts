@@ -274,8 +274,17 @@ app.get('/api/manga/:id/chapters', async (req, res) => {
         }
       }
 
-      // Try WeebCentral first, then MangaPill (skip when Spanish-only already matched)
-      if (!(lang === 'es' && esMatched)) {
+      const hasAnySpanish =
+        esMatched ||
+        mdResult.data.some(
+          (ch) =>
+            (ch.language === 'es' || ch.language === 'es-la') &&
+            !ch.externalUrl &&
+            ch.pages > 0
+        );
+
+      // Try WeebCentral first, then MangaPill (skip when Spanish-only already has ES chapters)
+      if (!(lang === 'es' && hasAnySpanish)) {
         for (const loader of [fetchWeebCentralChapters, fetchMangaPillChapters]) {
           for (const candidate of uniqueTitles) {
             try {
@@ -294,12 +303,29 @@ app.get('/api/manga/:id/chapters', async (req, res) => {
       if (backupLists.length > 0) {
         const merged = mergeChapters(mdResult.data, backupLists, order);
         const hasSpanish = merged.some((ch) => ch.language === 'es' || ch.language === 'es-la');
-        const stillNeedsLangNote =
+        const hasEnglish = merged.some((ch) => ch.language === 'en');
+        const stillNeedsEsFallbackNote =
           lang === 'es' && !hasSpanish && merged.length > 0;
+        const resolvedActiveLang =
+          lang === 'en' && hasEnglish
+            ? 'en'
+            : stillNeedsEsFallbackNote
+              ? 'en'
+              : hasSpanish
+                ? 'es'
+                : mdResult.activeLanguage;
+        const resolvedFallbackFrom =
+          lang === 'en' && hasEnglish
+            ? null
+            : stillNeedsEsFallbackNote
+              ? 'es'
+              : lang === 'es' && hasSpanish
+                ? null
+                : mdResult.fallbackFrom;
         res.json({
           data: merged,
-          activeLanguage: stillNeedsLangNote ? 'en' : hasSpanish ? 'es' : mdResult.activeLanguage,
-          fallbackFrom: stillNeedsLangNote ? 'es' : mdResult.fallbackFrom,
+          activeLanguage: resolvedActiveLang,
+          fallbackFrom: resolvedFallbackFrom,
         });
         return;
       }
