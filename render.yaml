@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: koma-backend
+    runtime: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: CORS_ORIGIN
+        value: https://bpedrazav.github.io
+      - key: FRONTEND_URL
+        value: https://bpedrazav.github.io/koma-manga-reader
+      - key: SPANISH_PROVIDER_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
