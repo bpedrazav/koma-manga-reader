@@ -13,6 +13,7 @@ import {
   handleLogout,
   handleMe,
   handleRegister,
+  handleUpdateFavorites,
 } from './auth.js';
 import { fetchAniListMangaFallback } from './fallback.js';
 import {
@@ -90,6 +91,7 @@ app.post('/api/auth/register', handleRegister);
 app.post('/api/auth/login', handleLogin);
 app.post('/api/auth/logout', handleLogout);
 app.get('/api/auth/me', handleMe);
+app.put('/api/auth/favorites', handleUpdateFavorites);
 app.delete('/api/auth/account', handleDeleteAccount);
 
 app.get('/api/health', (_req, res) => {

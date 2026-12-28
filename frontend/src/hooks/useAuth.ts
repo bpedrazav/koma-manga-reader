@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { apiFetch, setStoredToken } from "../lib/api";
 
+import type { MangaSummary } from "../types/manga";
+
 export interface AuthUser {
   id: string;
   username: string;
   email: string;
+  favorites?: MangaSummary[];
   createdAt: string;
 }
 

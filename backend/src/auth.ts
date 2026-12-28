@@ -25,6 +25,7 @@ export interface StoredUser {
   email: string;
   passwordHash: string;
   provider?: 'local' | 'google' | 'github';
+  favorites?: unknown[];
   createdAt: string;
 }
 
@@ -33,6 +34,7 @@ export interface PublicUser {
   username: string;
   email: string;
   provider: 'local' | 'google' | 'github';
+  favorites: unknown[];
   createdAt: string;
 }
 
@@ -48,6 +50,7 @@ function toPublicUser(user: StoredUser): PublicUser {
     username: user.username,
     email: user.email,
     provider: user.provider ?? 'local',
+    favorites: Array.isArray(user.favorites) ? user.favorites : [],
     createdAt: user.createdAt,
   };
 }
@@ -431,6 +434,27 @@ export async function handleMe(req: Request, res: Response): Promise<void> {
     return;
   }
   res.json({ user: toPublicUser(user) });
+}
+
+export async function handleUpdateFavorites(req: Request, res: Response): Promise<void> {
+  const user = await getAuthenticatedUser(req);
+  if (!user) {
+    res.status(401).json({ error: 'Not authenticated' });
+    return;
+  }
+
+  const incoming = Array.isArray(req.body?.favorites) ? req.body.favorites.slice(0, 500) : null;
+  if (!incoming) {
+    res.status(400).json({ error: 'favorites array is required.' });
+    return;
+  }
+
+  const users = await readUsers();
+  const nextUsers = users.map((u) =>
+    u.id === user.id ? { ...u, favorites: incoming } : u
+  );
+  await writeUsers(nextUsers);
+  res.json({ favorites: incoming });
 }
 
 export async function handleDeleteAccount(req: Request, res: Response): Promise<void> {
