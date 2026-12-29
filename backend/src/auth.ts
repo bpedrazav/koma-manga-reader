@@ -90,11 +90,11 @@ async function getUsersCollection(): Promise<Collection<StoredUser> | null> {
   return client.db(MONGODB_DB).collection<StoredUser>('users');
 }
 
-async function readUsers(): Promise<StoredUser[]> {
-  const col = await getUsersCollection();
-  if (col) {
-    return col.find({}, { projection: { _id: 0 } }).toArray();
-  }
+// ---- User storage (MongoDB when MONGODB_URI is set, JSON file otherwise) ----
+// Every operation touches a single document, so concurrent requests can never
+// overwrite or delete other users.
+
+async function readUsersFile(): Promise<StoredUser[]> {
   try {
     const raw = await fs.readFile(USERS_FILE, 'utf8');
     const parsed = JSON.parse(raw);
@@ -104,24 +104,52 @@ async function readUsers(): Promise<StoredUser[]> {
   }
 }
 
-async function writeUsers(users: StoredUser[]): Promise<void> {
-  const col = await getUsersCollection();
-  if (col) {
-    const ids = users.map((u) => u.id);
-    if (ids.length === 0) {
-      await col.deleteMany({});
-    } else {
-      await col.deleteMany({ id: { $nin: ids } });
-      await Promise.all(
-        users.map((u) =>
-          col.updateOne({ id: u.id }, { $set: u }, { upsert: true })
-        )
-      );
-    }
-    return;
-  }
+async function writeUsersFile(users: StoredUser[]): Promise<void> {
   await fs.mkdir(DATA_DIR, { recursive: true });
   await fs.writeFile(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
+}
+
+async function findUserById(id: string): Promise<StoredUser | null> {
+  const col = await getUsersCollection();
+  if (col) return col.findOne({ id }, { projection: { _id: 0 } });
+  return (await readUsersFile()).find((u) => u.id === id) ?? null;
+}
+
+async function findUserByEmail(email: string): Promise<StoredUser | null> {
+  const col = await getUsersCollection();
+  if (col) return col.findOne({ email }, { projection: { _id: 0 } });
+  return (await readUsersFile()).find((u) => u.email === email) ?? null;
+}
+
+async function insertUser(user: StoredUser): Promise<void> {
+  const col = await getUsersCollection();
+  if (col) {
+    await col.insertOne({ ...user });
+    return;
+  }
+  const users = await readUsersFile();
+  users.push(user);
+  await writeUsersFile(users);
+}
+
+async function updateUser(id: string, patch: Partial<StoredUser>): Promise<void> {
+  const col = await getUsersCollection();
+  if (col) {
+    await col.updateOne({ id }, { $set: patch });
+    return;
+  }
+  const users = await readUsersFile();
+  await writeUsersFile(users.map((u) => (u.id === id ? { ...u, ...patch } : u)));
+}
+
+async function removeUser(id: string): Promise<void> {
+  const col = await getUsersCollection();
+  if (col) {
+    await col.deleteOne({ id });
+    return;
+  }
+  const users = await readUsersFile();
+  await writeUsersFile(users.filter((u) => u.id !== id));
 }
 
 function signToken(user: StoredUser): string {
@@ -155,27 +183,42 @@ function clearAuthCookie(res: Response): void {
 }
 
 function extractToken(req: Request): string | null {
-  const cookieToken = req.cookies?.[COOKIE_NAME];
-  if (typeof cookieToken === 'string' && cookieToken) return cookieToken;
-
+  // Prefer the explicit Bearer token sent by the frontend; a stale cookie
+  // must never override it.
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
-    return authHeader.slice(7).trim();
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return bearer;
   }
+
+  const cookieToken = req.cookies?.[COOKIE_NAME];
+  if (typeof cookieToken === 'string' && cookieToken) return cookieToken;
   return null;
 }
 
+/**
+ * Returns the user for a valid token, or null when the token is missing,
+ * invalid, expired, or belongs to a deleted account (=> 401).
+ * Database failures are NOT swallowed: they throw so callers answer 503 and
+ * the frontend keeps the session instead of logging the user out.
+ */
 async function getAuthenticatedUser(req: Request): Promise<StoredUser | null> {
   const token = extractToken(req);
   if (!token) return null;
 
+  let decoded: JwtPayload;
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as JwtPayload;
-    const users = await readUsers();
-    return users.find((u) => u.id === decoded.sub) ?? null;
+    decoded = jwt.verify(token, JWT_SECRET) as JwtPayload;
   } catch {
     return null;
   }
+
+  return findUserById(decoded.sub);
+}
+
+function sendServiceError(res: Response, label: string, err: unknown): void {
+  console.error(`${label}:`, err);
+  res.status(503).json({ error: 'Service temporarily unavailable. Please try again.' });
 }
 
 async function upsertOAuthUser(
@@ -184,8 +227,7 @@ async function upsertOAuthUser(
   provider: 'google' | 'github'
 ): Promise<StoredUser> {
   const normalizedEmail = email.trim().toLowerCase();
-  const users = await readUsers();
-  const existing = users.find((u) => u.email === normalizedEmail);
+  const existing = await findUserByEmail(normalizedEmail);
   if (existing) return existing;
 
   const created: StoredUser = {
@@ -194,10 +236,10 @@ async function upsertOAuthUser(
     email: normalizedEmail,
     passwordHash: '',
     provider,
+    favorites: [],
     createdAt: new Date().toISOString(),
   };
-  users.push(created);
-  await writeUsers(users);
+  await insertUser(created);
   return created;
 }
 
@@ -369,8 +411,7 @@ export async function handleRegister(req: Request, res: Response): Promise<void>
   }
 
   try {
-    const users = await readUsers();
-    if (users.some((u) => u.email === email)) {
+    if (await findUserByEmail(email)) {
       res.status(409).json({ error: 'An account with this email already exists.' });
       return;
     }
@@ -381,18 +422,17 @@ export async function handleRegister(req: Request, res: Response): Promise<void>
       email,
       passwordHash: hashPassword(password),
       provider: 'local',
+      favorites: [],
       createdAt: new Date().toISOString(),
     };
 
-    users.push(newUser);
-    await writeUsers(users);
+    await insertUser(newUser);
 
     const token = signToken(newUser);
     setAuthCookie(res, token);
     res.status(201).json({ user: toPublicUser(newUser), token });
   } catch (err) {
-    console.error('Register error:', err);
-    res.status(500).json({ error: (err as Error).message || 'Registration error.' });
+    sendServiceError(res, 'Register error', err);
   }
 }
 
@@ -406,9 +446,17 @@ export async function handleLogin(req: Request, res: Response): Promise<void> {
   }
 
   try {
-    const users = await readUsers();
-    const user = users.find((u) => u.email === email);
-    if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
+    const user = await findUserByEmail(email);
+    if (!user || !user.passwordHash) {
+      res.status(401).json({
+        error:
+          user && user.provider && user.provider !== 'local'
+            ? `This account uses ${user.provider === 'google' ? 'Google' : 'GitHub'} sign-in.`
+            : 'Invalid email or password.',
+      });
+      return;
+    }
+    if (!verifyPassword(password, user.passwordHash)) {
       res.status(401).json({ error: 'Invalid email or password.' });
       return;
     }
@@ -417,8 +465,7 @@ export async function handleLogin(req: Request, res: Response): Promise<void> {
     setAuthCookie(res, token);
     res.json({ user: toPublicUser(user), token });
   } catch (err) {
-    console.error('Login error:', err);
-    res.status(500).json({ error: (err as Error).message || 'Authentication error.' });
+    sendServiceError(res, 'Login error', err);
   }
 }
 
@@ -428,46 +475,49 @@ export function handleLogout(_req: Request, res: Response): void {
 }
 
 export async function handleMe(req: Request, res: Response): Promise<void> {
-  const user = await getAuthenticatedUser(req);
-  if (!user) {
-    res.status(401).json({ error: 'Not authenticated' });
-    return;
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Not authenticated' });
+      return;
+    }
+    res.json({ user: toPublicUser(user) });
+  } catch (err) {
+    sendServiceError(res, 'Session check error', err);
   }
-  res.json({ user: toPublicUser(user) });
 }
 
 export async function handleUpdateFavorites(req: Request, res: Response): Promise<void> {
-  const user = await getAuthenticatedUser(req);
-  if (!user) {
-    res.status(401).json({ error: 'Not authenticated' });
-    return;
-  }
-
   const incoming = Array.isArray(req.body?.favorites) ? req.body.favorites.slice(0, 500) : null;
   if (!incoming) {
     res.status(400).json({ error: 'favorites array is required.' });
     return;
   }
 
-  const users = await readUsers();
-  const nextUsers = users.map((u) =>
-    u.id === user.id ? { ...u, favorites: incoming } : u
-  );
-  await writeUsers(nextUsers);
-  res.json({ favorites: incoming });
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Not authenticated' });
+      return;
+    }
+    await updateUser(user.id, { favorites: incoming });
+    res.json({ favorites: incoming });
+  } catch (err) {
+    sendServiceError(res, 'Update favorites error', err);
+  }
 }
 
 export async function handleDeleteAccount(req: Request, res: Response): Promise<void> {
-  const user = await getAuthenticatedUser(req);
-  if (!user) {
-    res.status(401).json({ error: 'Not authenticated' });
-    return;
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Not authenticated' });
+      return;
+    }
+    await removeUser(user.id);
+    clearAuthCookie(res);
+    res.json({ ok: true });
+  } catch (err) {
+    sendServiceError(res, 'Delete account error', err);
   }
-
-  const users = await readUsers();
-  const remaining = users.filter((u) => u.id !== user.id);
-  await writeUsers(remaining);
-
-  clearAuthCookie(res);
-  res.json({ ok: true });
 }

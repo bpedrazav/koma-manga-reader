@@ -55,9 +55,24 @@ export function AuthPage() {
     const oauthError = searchParams.get("oauth_error");
 
     if (token) {
+      let cancelled = false;
       setStoredToken(token);
-      void refresh().then(() => navigate("/", { replace: true }));
-      return;
+      void refresh().then((authedUser) => {
+        if (cancelled) return;
+        if (authedUser) {
+          navigate("/", { replace: true });
+        } else {
+          setError(
+            uiLang === "es"
+              ? "No se pudo verificar tu sesión. Inténtalo de nuevo."
+              : "Could not verify your session. Please try again."
+          );
+          setSearchParams({ mode }, { replace: true });
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
     }
 
     if (oauthError) {

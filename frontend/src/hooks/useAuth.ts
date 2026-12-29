@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { apiFetch, getStoredToken, setStoredToken } from "../lib/api";
 import type { MangaSummary } from "../types/manga";
 
@@ -10,8 +10,19 @@ export interface AuthUser {
   createdAt: string;
 }
 
-const AUTH_EVENT = "koma:auth-changed";
+// ---------------------------------------------------------------------------
+// Single shared auth store. Every component that calls useAuth() reads the
+// same state, so there is exactly one /api/auth/me request and one
+// "loading" flag for the whole app.
+// ---------------------------------------------------------------------------
+
 const USER_STORAGE_KEY = "koma_auth_user";
+
+interface AuthState {
+  user: AuthUser | null;
+  /** true once we know whether the stored token is valid (or there is none). */
+  ready: boolean;
+}
 
 function readStoredUser(): AuthUser | null {
   try {
@@ -28,55 +39,103 @@ function writeStoredUser(user: AuthUser | null): void {
     if (user) localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
     else localStorage.removeItem(USER_STORAGE_KEY);
   } catch {
-    // Ignore storage errors
+    // Ignore storage errors (private mode, quota, etc.)
   }
 }
 
-let cachedUser: AuthUser | null = readStoredUser();
-let initialized = false;
-let refreshPromise: Promise<void> | null = null;
+let state: AuthState = {
+  user: readStoredUser(),
+  ready: !getStoredToken(),
+};
+const listeners = new Set<() => void>();
+
+function setState(patch: Partial<AuthState>): void {
+  state = { ...state, ...patch };
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getSnapshot(): AuthState {
+  return state;
+}
+
+function applySession(token: string | null, user: AuthUser | null): void {
+  setStoredToken(token);
+  writeStoredUser(user);
+  setState({ user, ready: true });
+}
+
+export function updateCachedFavorites(favorites: MangaSummary[]): void {
+  if (!state.user) return;
+  const nextUser: AuthUser = { ...state.user, favorites };
+  writeStoredUser(nextUser);
+  setState({ user: nextUser });
+}
+
+let inflight: { token: string; promise: Promise<AuthUser | null> } | null = null;
+let initialCheckStarted = false;
+
+/** Validates the stored token against the backend. Safe to call many times. */
+export function refreshAuth(): Promise<AuthUser | null> {
+  const token = getStoredToken();
+  if (!token) {
+    writeStoredUser(null);
+    setState({ user: null, ready: true });
+    return Promise.resolve(null);
+  }
+
+  if (inflight && inflight.token === token) return inflight.promise;
+
+  const entry = { token } as { token: string; promise: Promise<AuthUser | null> };
+  entry.promise = (async (): Promise<AuthUser | null> => {
+    try {
+      const res = await apiFetch("/api/auth/me");
+      // Ignore the result if the token changed while the request was in flight
+      // (e.g. user logged in/out in the meantime).
+      if (getStoredToken() !== token) return state.user;
+
+      if (res.ok) {
+        const json = (await res.json()) as { user: AuthUser };
+        writeStoredUser(json.user);
+        setState({ user: json.user, ready: true });
+        return json.user;
+      } else if (res.status === 401) {
+        // Only a real "invalid session" answer logs the user out.
+        applySession(null, null);
+        return null;
+      } else {
+        // 5xx / cold start: keep the cached session.
+        setState({ ready: true });
+        return state.user;
+      }
+    } catch {
+      // Network error: keep the cached session.
+      setState({ ready: true });
+      return state.user;
+    } finally {
+      if (inflight === entry) inflight = null;
+    }
+  })();
+
+  inflight = entry;
+  return entry.promise;
+}
 
 export function useAuth() {
-  const [user, setUser] = useState<AuthUser | null>(cachedUser);
-  const [loading, setLoading] = useState(!initialized && Boolean(getStoredToken()));
-
-  const refresh = useCallback(async () => {
-    if (refreshPromise) return refreshPromise;
-
-    refreshPromise = (async () => {
-      try {
-        const res = await apiFetch("/api/auth/me");
-        if (res.ok) {
-          const json = (await res.json()) as { user: AuthUser };
-          cachedUser = json.user;
-          writeStoredUser(json.user);
-        } else if (res.status === 401) {
-          cachedUser = null;
-          setStoredToken(null);
-          writeStoredUser(null);
-        }
-      } catch {
-        // Keep cachedUser on transient network error
-      } finally {
-        initialized = true;
-        refreshPromise = null;
-        setUser(cachedUser);
-        setLoading(false);
-        window.dispatchEvent(new Event(AUTH_EVENT));
-      }
-    })();
-
-    return refreshPromise;
-  }, []);
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 
   useEffect(() => {
-    if (!initialized) {
-      void refresh();
+    if (!initialCheckStarted) {
+      initialCheckStarted = true;
+      void refreshAuth();
     }
-    const sync = () => setUser(cachedUser);
-    window.addEventListener(AUTH_EVENT, sync);
-    return () => window.removeEventListener(AUTH_EVENT, sync);
-  }, [refresh]);
+  }, []);
 
   const register = useCallback(
     async (username: string, email: string, password: string) => {
@@ -85,19 +144,15 @@ export function useAuth() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, email, password }),
       });
-      const json = (await res.json()) as {
+      const json = (await res.json().catch(() => ({}))) as {
         user?: AuthUser;
         token?: string;
         error?: string;
       };
-      if (!res.ok || !json.user) {
+      if (!res.ok || !json.user || !json.token) {
         throw new Error(json.error || "Could not create account.");
       }
-      setStoredToken(json.token ?? null);
-      cachedUser = json.user;
-      writeStoredUser(json.user);
-      setUser(json.user);
-      window.dispatchEvent(new Event(AUTH_EVENT));
+      applySession(json.token, json.user);
       return json.user;
     },
     []
@@ -109,31 +164,25 @@ export function useAuth() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),
     });
-    const json = (await res.json()) as {
+    const json = (await res.json().catch(() => ({}))) as {
       user?: AuthUser;
       token?: string;
       error?: string;
     };
-    if (!res.ok || !json.user) {
+    if (!res.ok || !json.user || !json.token) {
       throw new Error(json.error || "Invalid credentials.");
     }
-    setStoredToken(json.token ?? null);
-    cachedUser = json.user;
-    writeStoredUser(json.user);
-    setUser(json.user);
-    window.dispatchEvent(new Event(AUTH_EVENT));
+    applySession(json.token, json.user);
     return json.user;
   }, []);
 
   const logout = useCallback(async () => {
     try {
       await apiFetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Logging out locally is enough if the network fails.
     } finally {
-      setStoredToken(null);
-      cachedUser = null;
-      writeStoredUser(null);
-      setUser(null);
-      window.dispatchEvent(new Event(AUTH_EVENT));
+      applySession(null, null);
     }
   }, []);
 
@@ -143,12 +192,16 @@ export function useAuth() {
       const json = (await res.json().catch(() => ({}))) as { error?: string };
       throw new Error(json.error || "Could not delete account.");
     }
-    setStoredToken(null);
-    cachedUser = null;
-    writeStoredUser(null);
-    setUser(null);
-    window.dispatchEvent(new Event(AUTH_EVENT));
+    applySession(null, null);
   }, []);
 
-  return { user, loading, refresh, register, login, logout, deleteAccount };
+  return {
+    user: snapshot.user,
+    loading: !snapshot.ready,
+    refresh: refreshAuth,
+    register,
+    login,
+    logout,
+    deleteAccount,
+  };
 }

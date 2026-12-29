@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "../lib/api";
 import type { MangaSummary } from "../types/manga";
-import { useAuth } from "./useAuth";
+import { updateCachedFavorites, useAuth } from "./useAuth";
 
 const FAVORITES_KEY = "koma_favorites";
+const FAVORITES_OWNER_KEY = "koma_favorites_owner";
 const FAVORITES_EVENT = "koma:favorites-changed";
+
+let lastSyncedKey: string | null = null;
 
 function readFavorites(): MangaSummary[] {
   try {
@@ -18,7 +21,11 @@ function readFavorites(): MangaSummary[] {
 }
 
 function saveFavoritesLocal(next: MangaSummary[]) {
-  localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
+  try {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
   window.dispatchEvent(new Event(FAVORITES_EVENT));
 }
 
@@ -35,9 +42,8 @@ async function saveFavoritesRemote(next: MangaSummary[]) {
 }
 
 export function useFavorites() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [favorites, setFavorites] = useState<MangaSummary[]>(() => readFavorites());
-  const syncedUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const sync = () => setFavorites(readFavorites());
@@ -50,26 +56,55 @@ export function useFavorites() {
   }, []);
 
   useEffect(() => {
+    if (authLoading) return;
+
     if (!user) {
-      syncedUserIdRef.current = null;
+      lastSyncedKey = null;
+      try {
+        localStorage.removeItem(FAVORITES_OWNER_KEY);
+      } catch {
+        // Ignore storage errors
+      }
       return;
     }
-    if (syncedUserIdRef.current === user.id) return;
-    syncedUserIdRef.current = user.id;
 
     const remote = Array.isArray(user.favorites) ? user.favorites : [];
-    const local = readFavorites();
-    const remoteIds = new Set(remote.map((m) => m.id));
-    const localOnly = local.filter((m) => !remoteIds.has(m.id));
-    const merged = [...localOnly, ...remote];
+    const syncKey = `${user.id}:${remote.map((m) => m.id).join(",")}`;
+    if (lastSyncedKey === syncKey) return;
+    lastSyncedKey = syncKey;
 
-    saveFavoritesLocal(merged);
-    setFavorites(merged);
-
-    if (localOnly.length > 0) {
-      void saveFavoritesRemote(merged);
+    let owner: string | null = null;
+    try {
+      owner = localStorage.getItem(FAVORITES_OWNER_KEY);
+    } catch {
+      owner = null;
     }
-  }, [user]);
+
+    if (owner === user.id) {
+      saveFavoritesLocal(remote);
+      setFavorites(remote);
+    } else {
+      const local = readFavorites();
+      const remoteIds = new Set(remote.map((m) => m.id));
+      const localOnly = local.filter((m) => !remoteIds.has(m.id));
+      const merged = [...localOnly, ...remote];
+
+      try {
+        localStorage.setItem(FAVORITES_OWNER_KEY, user.id);
+      } catch {
+        // Ignore storage errors
+      }
+
+      saveFavoritesLocal(merged);
+      setFavorites(merged);
+
+      if (localOnly.length > 0) {
+        lastSyncedKey = `${user.id}:${merged.map((m) => m.id).join(",")}`;
+        updateCachedFavorites(merged);
+        void saveFavoritesRemote(merged);
+      }
+    }
+  }, [user, authLoading]);
 
   const isFavorite = useCallback(
     (id: string) => favorites.some((item) => item.id === id),
@@ -88,6 +123,13 @@ export function useFavorites() {
       setFavorites(next);
 
       if (user) {
+        try {
+          localStorage.setItem(FAVORITES_OWNER_KEY, user.id);
+        } catch {
+          // Ignore storage errors
+        }
+        lastSyncedKey = `${user.id}:${next.map((m) => m.id).join(",")}`;
+        updateCachedFavorites(next);
         void saveFavoritesRemote(next);
       }
     },
