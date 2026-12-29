@@ -12,6 +12,7 @@ import "./App.css";
 import { useAuth } from "./hooks/useAuth";
 import { useFavorites } from "./hooks/useFavorites";
 import { useUiLang } from "./i18n";
+import { APP_VERSION } from "./lib/version";
 import { AuthPage } from "./pages/AuthPage";
 import { CatalogPage } from "./pages/CatalogPage";
 import { FavoritesPage } from "./pages/FavoritesPage";
@@ -218,6 +219,29 @@ export function App() {
           <Route path="/read/:chapterId" element={<ReaderPage />} />
         </Routes>
       </div>
+
+      {!hideChrome && (
+        <footer className="site-footer">
+          <div className="site-footer-inner">
+            <span className="site-footer-brand">
+              Koma Manga Reader · v{APP_VERSION}
+            </span>
+            <div className="site-footer-links">
+              <Link to="/settings" className="site-footer-link">
+                {t("settings")}
+              </Link>
+              <a
+                href="https://github.com/bpedrazav/koma-manga-reader"
+                target="_blank"
+                rel="noreferrer"
+                className="site-footer-link"
+              >
+                GitHub
+              </a>
+            </div>
+          </div>
+        </footer>
+      )}
     </div>
   );
 }

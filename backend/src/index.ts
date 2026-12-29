@@ -37,9 +37,40 @@ import {
 } from './providers/externalEs.js';
 import { fetchMangaPillChapters, fetchMangaPillPages } from './providers/mangapill.js';
 import { fetchWeebCentralChapters, fetchWeebCentralPages } from './providers/weebcentral.js';
+import { createRateLimiter, securityHeaders } from './security.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
+
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use(securityHeaders);
+
+const authStrictLimiter = createRateLimiter({
+  windowMs: 15 * 60_000,
+  max: 15,
+  message: 'Too many authentication attempts. Please try again later.',
+});
+const oauthLimiter = createRateLimiter({
+  windowMs: 15 * 60_000,
+  max: 30,
+  message: 'Too many auth requests. Please try again later.',
+});
+const favoritesLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 60,
+  message: 'Too many favorites updates. Please slow down.',
+});
+const imageLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 400,
+  message: 'Too many image requests.',
+});
+const apiGeneralLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 240,
+  message: 'Too many requests. Please slow down.',
+});
 
 const VALID_CATEGORIES = new Set<CatalogCategory>([
   'popular',
@@ -55,12 +86,15 @@ const ALLOWED_IMAGE_HOST_SUFFIXES = [
   'readdetectiveconan.com',
   'mangapill.com',
   'mangadex.org',
+  'mangadex.network',
   'planeptune.us',
   'lowee.us',
   'leanbox.us',
   'lastation.us',
   'weebcentral.com',
   'compsci88.com',
+  'ongoing.pm',
+  'imgchest.com',
 ];
 
 function isAllowedImageHost(hostname: string): boolean {
@@ -83,22 +117,22 @@ app.use(cookieParser());
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/auth/providers', handleAuthProviders);
-app.get('/api/auth/google/start', handleGoogleStart);
-app.get('/api/auth/google/callback', handleGoogleCallback);
-app.get('/api/auth/github/start', handleGitHubStart);
-app.get('/api/auth/github/callback', handleGitHubCallback);
-app.post('/api/auth/register', handleRegister);
-app.post('/api/auth/login', handleLogin);
+app.get('/api/auth/google/start', oauthLimiter, handleGoogleStart);
+app.get('/api/auth/google/callback', oauthLimiter, handleGoogleCallback);
+app.get('/api/auth/github/start', oauthLimiter, handleGitHubStart);
+app.get('/api/auth/github/callback', oauthLimiter, handleGitHubCallback);
+app.post('/api/auth/register', authStrictLimiter, handleRegister);
+app.post('/api/auth/login', authStrictLimiter, handleLogin);
 app.post('/api/auth/logout', handleLogout);
 app.get('/api/auth/me', handleMe);
-app.put('/api/auth/favorites', handleUpdateFavorites);
-app.delete('/api/auth/account', handleDeleteAccount);
+app.put('/api/auth/favorites', favoritesLimiter, handleUpdateFavorites);
+app.delete('/api/auth/account', oauthLimiter, handleDeleteAccount);
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', app: 'koma-backend' });
 });
 
-app.get('/api/home', async (_req, res) => {
+app.get('/api/home', apiGeneralLimiter, async (_req, res) => {
   try {
     const shelves = await fetchHomeShelves();
     res.json({ data: shelves });
@@ -108,7 +142,7 @@ app.get('/api/home', async (_req, res) => {
   }
 });
 
-app.get('/api/genres', async (_req, res) => {
+app.get('/api/genres', apiGeneralLimiter, async (_req, res) => {
   try {
     const genres = await fetchGenreTags();
     res.json({ data: genres });
@@ -118,7 +152,7 @@ app.get('/api/genres', async (_req, res) => {
   }
 });
 
-app.get('/api/manga', async (req, res) => {
+app.get('/api/manga', apiGeneralLimiter, async (req, res) => {
   try {
     const query = typeof req.query.q === 'string' ? req.query.q : undefined;
     const page = typeof req.query.page === 'string' ? Number(req.query.page) : 1;
@@ -161,10 +195,11 @@ app.get('/api/manga', async (req, res) => {
   }
 });
 
-app.get('/api/manga/:id', async (req, res) => {
+app.get('/api/manga/:id', apiGeneralLimiter, async (req, res) => {
   try {
+    const mangaId = String(req.params.id);
     const uiLang = req.query.uiLang === 'es' ? 'es' : 'en';
-    const detail = await fetchMangaDetail(req.params.id, uiLang);
+    const detail = await fetchMangaDetail(mangaId, uiLang);
     res.json({ data: detail });
   } catch (error) {
     console.error('Error fetching manga detail:', error);
@@ -172,9 +207,9 @@ app.get('/api/manga/:id', async (req, res) => {
   }
 });
 
-app.get('/api/manga/:id/recommendations', async (req, res) => {
+app.get('/api/manga/:id/recommendations', apiGeneralLimiter, async (req, res) => {
   try {
-    const recs = await fetchMangaRecommendations(req.params.id);
+    const recs = await fetchMangaRecommendations(String(req.params.id));
     res.json({ data: recs });
   } catch (error) {
     console.error('Error fetching manga recommendations:', error);
@@ -217,16 +252,17 @@ function mergeChapters(
   return merged;
 }
 
-app.get('/api/manga/:id/chapters', async (req, res) => {
+app.get('/api/manga/:id/chapters', apiGeneralLimiter, async (req, res) => {
   try {
+    const mangaId = String(req.params.id);
     const lang = typeof req.query.lang === 'string' ? req.query.lang : 'en';
     const order = req.query.order === 'desc' ? 'desc' : 'asc';
     const queryTitle = typeof req.query.title === 'string' ? req.query.title.trim() : '';
 
     // 1. Primary provider: MangaDex
-    let mdResult = await fetchMangaChapters(req.params.id, lang, order, 500, false);
+    let mdResult = await fetchMangaChapters(mangaId, lang, order, 500, false);
     if (mdResult.data.length === 0 && lang !== 'all') {
-      mdResult = await fetchMangaChapters(req.params.id, lang, order, 500, true);
+      mdResult = await fetchMangaChapters(mangaId, lang, order, 500, true);
     }
 
     const mdReadable = mdResult.data.filter((ch) => !ch.externalUrl && ch.pages > 0);
@@ -244,7 +280,7 @@ app.get('/api/manga/:id/chapters', async (req, res) => {
       let defaultThumb = mdResult.data[0]?.thumbnailUrl ?? null;
 
       try {
-        const detail = await fetchMangaDetail(req.params.id);
+        const detail = await fetchMangaDetail(mangaId);
         if (detail.title) candidateTitles.push(detail.title);
         candidateTitles.push(...detail.altTitles);
         defaultThumb = defaultThumb ?? detail.coverUrl;
@@ -340,9 +376,9 @@ app.get('/api/manga/:id/chapters', async (req, res) => {
   }
 });
 
-app.get('/api/chapter/:id/pages', async (req, res) => {
+app.get('/api/chapter/:id/pages', apiGeneralLimiter, async (req, res) => {
   try {
-    const chapterId = req.params.id;
+    const chapterId = String(req.params.id);
     if (chapterId.startsWith('es:')) {
       const pages = await fetchExternalSpanishPages(chapterId);
       res.json({ data: pages });
@@ -367,16 +403,16 @@ app.get('/api/chapter/:id/pages', async (req, res) => {
   }
 });
 
-app.get('/api/chapter/:id/page/:quality/:index', async (req, res) => {
+app.get('/api/chapter/:id/page/:quality/:index', imageLimiter, async (req, res) => {
   try {
     const quality = req.params.quality === 'data' ? 'data' : 'data-saver';
-    const index = Number.parseInt(req.params.index, 10);
+    const index = Number.parseInt(String(req.params.index), 10);
     if (!Number.isFinite(index) || index < 0) {
       res.status(400).end();
       return;
     }
 
-    const upstream = await fetchChapterPageImage(req.params.id, quality, index);
+    const upstream = await fetchChapterPageImage(String(req.params.id), quality, index);
     if (!upstream || !upstream.ok) {
       res.status(upstream?.status ?? 404).end();
       return;
@@ -399,7 +435,7 @@ app.get('/api/chapter/:id/page/:quality/:index', async (req, res) => {
   }
 });
 
-app.get('/api/image-proxy', async (req, res) => {
+app.get('/api/image-proxy', imageLimiter, async (req, res) => {
   try {
     const targetUrl = typeof req.query.url === 'string' ? req.query.url : '';
     const referer = typeof req.query.ref === 'string' ? req.query.ref : '';
@@ -446,9 +482,21 @@ app.get('/api/image-proxy', async (req, res) => {
   }
 });
 
-app.get('/api/cover/:mangaId/:fileName', async (req, res) => {
+app.get('/api/cover/:mangaId/:fileName', imageLimiter, async (req, res) => {
   try {
-    const { mangaId, fileName } = req.params;
+    const mangaId = String(req.params.mangaId);
+    const fileName = String(req.params.fileName);
+    if (
+      !mangaId ||
+      !fileName ||
+      mangaId.includes('..') ||
+      mangaId.includes('/') ||
+      fileName.includes('..') ||
+      fileName.includes('/')
+    ) {
+      res.status(400).end();
+      return;
+    }
     const size = req.query.size === '512' ? '512' : '256';
     const upstream = await fetchCoverImage(mangaId, fileName, size);
 

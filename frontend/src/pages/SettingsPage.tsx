@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import { useUiLang } from "../i18n";
+import { APP_VERSION } from "../lib/version";
 
 const GITHUB_REPO_URL = "https://github.com/bpedrazav/koma-manga-reader";
 
@@ -206,6 +207,8 @@ export function SettingsPage({
             </a>
           </div>
         </section>
+
+        <p className="settings-version">Koma Manga Reader · v{APP_VERSION}</p>
       </div>
     </main>
   );

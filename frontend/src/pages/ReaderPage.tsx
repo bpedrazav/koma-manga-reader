@@ -7,8 +7,109 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useUiLang } from "../i18n";
 import { apiUrl } from "../lib/api";
 import type { ChapterPagesResult, ChapterSummary } from "../types/manga";
+
+interface ReaderImageProps {
+  page: { index: number; dataUrl: string; dataSaverUrl: string };
+  quality: "data-saver" | "data";
+  single?: boolean;
+  uiLang: "en" | "es";
+}
+
+function appendRetryParam(url: string, nonce: number): string {
+  if (nonce <= 0) return url;
+  const sep = url.includes("?") ? "&" : "?";
+  return `${url}${sep}_r=${nonce}`;
+}
+
+function ReaderImage({ page, quality, single = false, uiLang }: ReaderImageProps) {
+  const [attempt, setAttempt] = useState(0);
+  const [useFallbackUrl, setUseFallbackUrl] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [manualNonce, setManualNonce] = useState(0);
+
+  useEffect(() => {
+    setAttempt(0);
+    setUseFallbackUrl(false);
+    setFailed(false);
+    setManualNonce(0);
+  }, [page.dataUrl, page.dataSaverUrl, quality]);
+
+  const [retryReady, setRetryReady] = useState(0);
+  useEffect(() => {
+    if (attempt === 0) {
+      setRetryReady(0);
+      return;
+    }
+    const delay = attempt === 1 ? 600 : 1600;
+    const timer = setTimeout(() => {
+      setRetryReady(attempt);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [attempt]);
+
+  const baseUrl = useFallbackUrl
+    ? apiUrl(page.dataUrl)
+    : apiUrl(quality === "data" ? page.dataUrl : page.dataSaverUrl);
+
+  const src = appendRetryParam(baseUrl, retryReady + manualNonce);
+
+  function handleError() {
+    if (!useFallbackUrl && quality === "data-saver" && page.dataUrl !== page.dataSaverUrl) {
+      setUseFallbackUrl(true);
+      return;
+    }
+    if (attempt < 2) {
+      setAttempt((prev) => prev + 1);
+      return;
+    }
+    setFailed(true);
+  }
+
+  function handleManualRetry(e: React.MouseEvent<HTMLButtonElement>) {
+    e.stopPropagation();
+    setFailed(false);
+    setAttempt(0);
+    setRetryReady(0);
+    setManualNonce((prev) => prev + 1);
+  }
+
+  if (failed) {
+    return (
+      <div
+        className={`reader-img-fallback ${single ? "single" : ""}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <p>
+          {uiLang === "es"
+            ? `Página ${page.index + 1} no pudo cargarse`
+            : `Page ${page.index + 1} failed to load`}
+        </p>
+        <button
+          type="button"
+          className="reader-retry-btn"
+          onClick={handleManualRetry}
+        >
+          {uiLang === "es" ? "Reintentar" : "Retry"}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <img
+      key={`${src}-${useFallbackUrl ? "fb" : "main"}`}
+      className={`reader-page-img ${single ? "single" : ""}`}
+      src={src}
+      alt={`Page ${page.index + 1}`}
+      loading={single ? undefined : "lazy"}
+      decoding="async"
+      onError={handleError}
+    />
+  );
+}
 
 interface ReaderLocationState {
   chapters?: ChapterSummary[];
@@ -21,6 +122,7 @@ export function ReaderPage() {
   const { chapterId } = useParams<{ chapterId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
+  const { uiLang } = useUiLang();
   const state = (location.state as ReaderLocationState | null) ?? null;
 
   const [data, setData] = useState<ChapterPagesResult | null>(null);
@@ -211,13 +313,11 @@ export function ReaderPage() {
         {!loading && !error && data && data.pages.length > 0 && mode === "scroll" && (
           <div className="reader-scroll-list">
             {data.pages.map((page) => (
-              <img
+              <ReaderImage
                 key={page.index}
-                className="reader-page-img"
-                src={apiUrl(quality === "data" ? page.dataUrl : page.dataSaverUrl)}
-                alt={`Page ${page.index + 1}`}
-                loading="lazy"
-                decoding="async"
+                page={page}
+                quality={quality}
+                uiLang={uiLang}
               />
             ))}
           </div>
@@ -225,25 +325,21 @@ export function ReaderPage() {
 
         {!loading && !error && data && data.pages.length > 0 && mode === "single" && (
           <div className="reader-single-view">
-            <img
-              className="reader-page-img single"
-              src={apiUrl(
-                quality === "data"
-                  ? data.pages[currentPage].dataUrl
-                  : data.pages[currentPage].dataSaverUrl
-              )}
-              alt={`Page ${currentPage + 1}`}
-              decoding="async"
+            <ReaderImage
+              page={data.pages[currentPage]}
+              quality={quality}
+              single
+              uiLang={uiLang}
             />
 
             {currentPage + 1 < data.pages.length && (
               <link
                 rel="prefetch"
-                href={
+                href={apiUrl(
                   quality === "data"
                     ? data.pages[currentPage + 1].dataUrl
                     : data.pages[currentPage + 1].dataSaverUrl
-                }
+                )}
               />
             )}
 

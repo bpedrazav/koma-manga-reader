@@ -397,16 +397,16 @@ export async function handleRegister(req: Request, res: Response): Promise<void>
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-  if (username.length < 2) {
-    res.status(400).json({ error: 'Username must be at least 2 characters.' });
+  if (username.length < 2 || username.length > 40) {
+    res.status(400).json({ error: 'Username must be between 2 and 40 characters.' });
     return;
   }
-  if (!email.includes('@')) {
+  if (!email.includes('@') || email.length > 120) {
     res.status(400).json({ error: 'Please enter a valid email address.' });
     return;
   }
-  if (password.length < 6) {
-    res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  if (password.length < 6 || password.length > 128) {
+    res.status(400).json({ error: 'Password must be between 6 and 128 characters.' });
     return;
   }
 
@@ -440,7 +440,7 @@ export async function handleLogin(req: Request, res: Response): Promise<void> {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-  if (!email || !password) {
+  if (!email || !password || email.length > 120 || password.length > 128) {
     res.status(400).json({ error: 'Email and password are required.' });
     return;
   }
@@ -487,12 +487,45 @@ export async function handleMe(req: Request, res: Response): Promise<void> {
   }
 }
 
+function sanitizeFavorites(raw: unknown[]): Record<string, unknown>[] {
+  const result: Record<string, unknown>[] = [];
+  for (const item of raw) {
+    if (result.length >= 300) break;
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const obj = item as Record<string, unknown>;
+    if (typeof obj.id !== 'string' || !obj.id.trim() || obj.id.length > 100) continue;
+
+    const clean: Record<string, unknown> = {
+      id: obj.id.trim(),
+    };
+    if (typeof obj.title === 'string') clean.title = obj.title.slice(0, 200);
+    if (typeof obj.description === 'string') clean.description = obj.description.slice(0, 2000);
+    if (typeof obj.status === 'string') clean.status = obj.status.slice(0, 40);
+    if (typeof obj.year === 'number' && Number.isFinite(obj.year)) clean.year = obj.year;
+    else if (obj.year === null) clean.year = null;
+    if (typeof obj.originalLanguage === 'string') {
+      clean.originalLanguage = obj.originalLanguage.slice(0, 20);
+    }
+    if (typeof obj.coverUrl === 'string') clean.coverUrl = obj.coverUrl.slice(0, 500);
+    else if (obj.coverUrl === null) clean.coverUrl = null;
+    if (Array.isArray(obj.tags)) {
+      clean.tags = obj.tags
+        .filter((t): t is string => typeof t === 'string')
+        .slice(0, 15)
+        .map((t) => t.slice(0, 40));
+    }
+    result.push(clean);
+  }
+  return result;
+}
+
 export async function handleUpdateFavorites(req: Request, res: Response): Promise<void> {
-  const incoming = Array.isArray(req.body?.favorites) ? req.body.favorites.slice(0, 500) : null;
-  if (!incoming) {
+  if (!Array.isArray(req.body?.favorites)) {
     res.status(400).json({ error: 'favorites array is required.' });
     return;
   }
+
+  const incoming = sanitizeFavorites(req.body.favorites);
 
   try {
     const user = await getAuthenticatedUser(req);
