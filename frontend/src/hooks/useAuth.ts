@@ -28,7 +28,9 @@ export function useAuth() {
         cachedUser = json.user;
       } else {
         cachedUser = null;
-        setStoredToken(null);
+        if (res.status === 401) {
+          setStoredToken(null);
+        }
       }
     } catch {
       cachedUser = null;
@@ -36,6 +38,7 @@ export function useAuth() {
       initialized = true;
       setUser(cachedUser);
       setLoading(false);
+      window.dispatchEvent(new Event(AUTH_EVENT));
     }
   }, []);
 
