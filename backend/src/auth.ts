@@ -26,6 +26,7 @@ export interface StoredUser {
   passwordHash: string;
   provider?: 'local' | 'google' | 'github';
   favorites?: unknown[];
+  readingHistory?: unknown[];
   createdAt: string;
 }
 
@@ -35,6 +36,7 @@ export interface PublicUser {
   email: string;
   provider: 'local' | 'google' | 'github';
   favorites: unknown[];
+  readingHistory: unknown[];
   createdAt: string;
 }
 
@@ -51,6 +53,7 @@ function toPublicUser(user: StoredUser): PublicUser {
     email: user.email,
     provider: user.provider ?? 'local',
     favorites: Array.isArray(user.favorites) ? user.favorites : [],
+    readingHistory: Array.isArray(user.readingHistory) ? user.readingHistory : [],
     createdAt: user.createdAt,
   };
 }
@@ -237,6 +240,7 @@ async function upsertOAuthUser(
     passwordHash: '',
     provider,
     favorites: [],
+    readingHistory: [],
     createdAt: new Date().toISOString(),
   };
   await insertUser(created);
@@ -423,6 +427,7 @@ export async function handleRegister(req: Request, res: Response): Promise<void>
       passwordHash: hashPassword(password),
       provider: 'local',
       favorites: [],
+      readingHistory: [],
       createdAt: new Date().toISOString(),
     };
 
@@ -537,6 +542,111 @@ export async function handleUpdateFavorites(req: Request, res: Response): Promis
     res.json({ favorites: incoming });
   } catch (err) {
     sendServiceError(res, 'Update favorites error', err);
+  }
+}
+
+function sanitizeReadingHistory(raw: unknown[]): Record<string, unknown>[] {
+  const seen = new Set<string>();
+  const result: Record<string, unknown>[] = [];
+
+  for (const item of raw) {
+    if (result.length >= 200) break;
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const obj = item as Record<string, unknown>;
+
+    const mangaId = typeof obj.mangaId === 'string' ? obj.mangaId.trim() : '';
+    const lastChapterId = typeof obj.lastChapterId === 'string' ? obj.lastChapterId.trim() : '';
+    if (!mangaId || mangaId.length > 100 || !lastChapterId || lastChapterId.length > 300) {
+      continue;
+    }
+    if (seen.has(mangaId)) continue;
+    seen.add(mangaId);
+
+    const readSet = new Set<string>();
+    const readChapters: string[] = [];
+    if (Array.isArray(obj.readChapters)) {
+      for (const ch of obj.readChapters) {
+        if (readChapters.length >= 500) break;
+        if (typeof ch !== 'string') continue;
+        const cleanCh = ch.trim().slice(0, 60);
+        if (!cleanCh || readSet.has(cleanCh)) continue;
+        readSet.add(cleanCh);
+        readChapters.push(cleanCh);
+      }
+    }
+
+    const totalRaw = typeof obj.totalChapters === 'number' ? obj.totalChapters : 0;
+    const totalChapters =
+      Number.isFinite(totalRaw) && totalRaw >= 0
+        ? Math.min(Math.floor(totalRaw), 100000)
+        : 0;
+
+    let updatedAt = new Date().toISOString();
+    if (typeof obj.updatedAt === 'string' && obj.updatedAt.length <= 40) {
+      const parsed = Date.parse(obj.updatedAt);
+      if (!Number.isNaN(parsed)) {
+        updatedAt = new Date(parsed).toISOString();
+      }
+    }
+
+    result.push({
+      mangaId,
+      title:
+        typeof obj.title === 'string' && obj.title.trim()
+          ? obj.title.trim().slice(0, 200)
+          : 'Untitled',
+      coverUrl:
+        typeof obj.coverUrl === 'string'
+          ? obj.coverUrl.slice(0, 500)
+          : null,
+      mangaStatus:
+        typeof obj.mangaStatus === 'string' && obj.mangaStatus.trim()
+          ? obj.mangaStatus.trim().slice(0, 40)
+          : 'unknown',
+      lastChapterId,
+      lastChapterNumber:
+        typeof obj.lastChapterNumber === 'string' && obj.lastChapterNumber.trim()
+          ? obj.lastChapterNumber.trim().slice(0, 40)
+          : null,
+      lastChapterTitle:
+        typeof obj.lastChapterTitle === 'string' && obj.lastChapterTitle.trim()
+          ? obj.lastChapterTitle.trim().slice(0, 200)
+          : null,
+      lastLang:
+        typeof obj.lastLang === 'string' && obj.lastLang.trim()
+          ? obj.lastLang.trim().slice(0, 20)
+          : 'en',
+      readChapters,
+      totalChapters,
+      completed: Boolean(obj.completed),
+      updatedAt,
+    });
+  }
+
+  result.sort((a, b) =>
+    String(b.updatedAt).localeCompare(String(a.updatedAt))
+  );
+  return result;
+}
+
+export async function handleUpdateHistory(req: Request, res: Response): Promise<void> {
+  if (!Array.isArray(req.body?.readingHistory)) {
+    res.status(400).json({ error: 'readingHistory array is required.' });
+    return;
+  }
+
+  const incoming = sanitizeReadingHistory(req.body.readingHistory);
+
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Not authenticated' });
+      return;
+    }
+    await updateUser(user.id, { readingHistory: incoming });
+    res.json({ readingHistory: incoming });
+  } catch (err) {
+    sendServiceError(res, 'Update reading history error', err);
   }
 }
 

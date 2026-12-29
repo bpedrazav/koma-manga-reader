@@ -14,6 +14,7 @@ import {
   handleMe,
   handleRegister,
   handleUpdateFavorites,
+  handleUpdateHistory,
 } from './auth.js';
 import { fetchAniListMangaFallback } from './fallback.js';
 import {
@@ -60,6 +61,11 @@ const favoritesLimiter = createRateLimiter({
   windowMs: 5 * 60_000,
   max: 60,
   message: 'Too many favorites updates. Please slow down.',
+});
+const historyLimiter = createRateLimiter({
+  windowMs: 5 * 60_000,
+  max: 120,
+  message: 'Too many history updates. Please slow down.',
 });
 const imageLimiter = createRateLimiter({
   windowMs: 60_000,
@@ -126,6 +132,7 @@ app.post('/api/auth/login', authStrictLimiter, handleLogin);
 app.post('/api/auth/logout', handleLogout);
 app.get('/api/auth/me', handleMe);
 app.put('/api/auth/favorites', favoritesLimiter, handleUpdateFavorites);
+app.put('/api/auth/history', historyLimiter, handleUpdateHistory);
 app.delete('/api/auth/account', oauthLimiter, handleDeleteAccount);
 
 app.get('/api/health', (_req, res) => {
