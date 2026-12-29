@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { apiFetch, getStoredToken, setStoredToken } from "../lib/api";
-import type { MangaSummary } from "../types/manga";
+import type { MangaSummary, ReadingHistoryEntry } from "../types/manga";
 
 export interface AuthUser {
   id: string;
   username: string;
   email: string;
   favorites?: MangaSummary[];
+  readingHistory?: ReadingHistoryEntry[];
   createdAt: string;
 }
 
@@ -74,6 +75,13 @@ function applySession(token: string | null, user: AuthUser | null): void {
 export function updateCachedFavorites(favorites: MangaSummary[]): void {
   if (!state.user) return;
   const nextUser: AuthUser = { ...state.user, favorites };
+  writeStoredUser(nextUser);
+  setState({ user: nextUser });
+}
+
+export function updateCachedHistory(readingHistory: ReadingHistoryEntry[]): void {
+  if (!state.user) return;
+  const nextUser: AuthUser = { ...state.user, readingHistory };
   writeStoredUser(nextUser);
   setState({ user: nextUser });
 }

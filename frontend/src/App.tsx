@@ -12,10 +12,10 @@ import "./App.css";
 import { useAuth } from "./hooks/useAuth";
 import { useFavorites } from "./hooks/useFavorites";
 import { useUiLang } from "./i18n";
-import { APP_VERSION } from "./lib/version";
 import { AuthPage } from "./pages/AuthPage";
 import { CatalogPage } from "./pages/CatalogPage";
 import { FavoritesPage } from "./pages/FavoritesPage";
+import { HistoryPage } from "./pages/HistoryPage";
 import { MangaDetailPage } from "./pages/MangaDetailPage";
 import { ReaderPage } from "./pages/ReaderPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -88,6 +88,7 @@ export function App() {
     !searchParams.get("genre") &&
     !searchParams.get("letter");
   const isFavorites = location.pathname === "/favorites";
+  const isHistory = location.pathname === "/history";
   const isSettings = location.pathname === "/settings";
 
   return (
@@ -105,10 +106,10 @@ export function App() {
                   {t("home")}
                 </Link>
                 <Link
-                  to="/?category=latest"
-                  className={`nav-link ${activeCategory === "latest" && !isDiscover ? "active" : ""}`}
+                  to="/history"
+                  className={`nav-link ${isHistory ? "active" : ""}`}
                 >
-                  {t("latest")}
+                  {t("history")}
                 </Link>
                 <Link
                   to="/?category=featured"
@@ -210,6 +211,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<CatalogPage />} />
           <Route path="/auth" element={<AuthPage />} />
+          <Route path="/history" element={<HistoryPage />} />
           <Route path="/favorites" element={<FavoritesPage />} />
           <Route
             path="/settings"
@@ -219,29 +221,6 @@ export function App() {
           <Route path="/read/:chapterId" element={<ReaderPage />} />
         </Routes>
       </div>
-
-      {!hideChrome && (
-        <footer className="site-footer">
-          <div className="site-footer-inner">
-            <span className="site-footer-brand">
-              Koma Manga Reader · v{APP_VERSION}
-            </span>
-            <div className="site-footer-links">
-              <Link to="/settings" className="site-footer-link">
-                {t("settings")}
-              </Link>
-              <a
-                href="https://github.com/bpedrazav/koma-manga-reader"
-                target="_blank"
-                rel="noreferrer"
-                className="site-footer-link"
-              >
-                GitHub
-              </a>
-            </div>
-          </div>
-        </footer>
-      )}
     </div>
   );
 }

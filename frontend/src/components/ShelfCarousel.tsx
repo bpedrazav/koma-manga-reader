@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useRef } from "react";
 import { Link } from "react-router-dom";
+import { translateShelfTitle, useUiLang } from "../i18n";
 import type { HomeShelf, MangaSummary } from "../types/manga";
 import { MangaCard } from "./MangaCard";
 
@@ -16,6 +17,8 @@ export function ShelfCarousel({
   onToggleFavorite,
 }: ShelfCarouselProps) {
   const rowRef = useRef<HTMLDivElement>(null);
+  const { uiLang, t } = useUiLang();
+  const title = translateShelfTitle(shelf.id, shelf.title, uiLang);
 
   function scrollShelf(direction: "left" | "right") {
     const el = rowRef.current;
@@ -30,14 +33,14 @@ export function ShelfCarousel({
   return (
     <section className="shelf-section">
       <div className="shelf-header">
-        <h2 className="shelf-title">{shelf.title}</h2>
+        <h2 className="shelf-title">{title}</h2>
         <div className="shelf-header-right">
           <div className="shelf-arrows">
             <button
               type="button"
               className="shelf-arrow-btn"
               onClick={() => scrollShelf("left")}
-              aria-label={`Scroll ${shelf.title} left`}
+              aria-label={`Scroll ${title} left`}
             >
               <ChevronLeft size={16} />
             </button>
@@ -45,13 +48,13 @@ export function ShelfCarousel({
               type="button"
               className="shelf-arrow-btn"
               onClick={() => scrollShelf("right")}
-              aria-label={`Scroll ${shelf.title} right`}
+              aria-label={`Scroll ${title} right`}
             >
               <ChevronRight size={16} />
             </button>
           </div>
           <Link to={shelf.viewAllTo} className="shelf-view-all">
-            <span>View all</span>
+            <span>{t("viewAll")}</span>
             <ChevronRight size={15} />
           </Link>
         </div>

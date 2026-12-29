@@ -71,3 +71,20 @@ export interface ChapterPagesResult {
   pageCount: number;
   pages: ChapterPageItem[];
 }
+
+export type ReadingStatus = 'starting' | 'in_progress' | 'completed';
+
+export interface ReadingHistoryEntry {
+  mangaId: string;
+  title: string;
+  coverUrl: string | null;
+  mangaStatus: string;
+  lastChapterId: string;
+  lastChapterNumber: string | null;
+  lastChapterTitle: string | null;
+  lastLang: string;
+  readChapters: string[];
+  totalChapters: number;
+  completed: boolean;
+  updatedAt: string;
+}

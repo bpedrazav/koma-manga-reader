@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { MangaCard } from "../components/MangaCard";
 import { ShelfCarousel } from "../components/ShelfCarousel";
 import { useFavorites } from "../hooks/useFavorites";
+import { translateStatus, translateTag, useUiLang } from "../i18n";
 import { apiUrl } from "../lib/api";
 import type {
   CatalogCategory,
@@ -18,19 +19,8 @@ const PAGE_SIZE_OPTIONS = [20, 30, 48, 60] as const;
 const DEFAULT_LIMIT = 30;
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 
-const SORT_OPTIONS: Array<{ id: CatalogCategory; label: string }> = [
-  { id: "popular", label: "Popular" },
-  { id: "hits", label: "Top Rated" },
-  { id: "latest", label: "Latest" },
-  { id: "featured", label: "Featured" },
-];
-
-const STATUS_OPTIONS: Array<{ id: "" | MangaStatusFilter; label: string }> = [
-  { id: "", label: "All" },
-  { id: "ongoing", label: "Ongoing" },
-  { id: "completed", label: "Completed" },
-  { id: "hiatus", label: "Hiatus" },
-];
+const SORT_OPTION_IDS: CatalogCategory[] = ["popular", "hits", "latest", "featured"];
+const STATUS_OPTION_IDS: Array<"" | MangaStatusFilter> = ["", "ongoing", "completed", "hiatus"];
 
 function parsePositiveInt(value: string | null, fallback: number): number {
   if (!value) return fallback;
@@ -60,6 +50,25 @@ function getPageNumbers(current: number, total: number): Array<number | "ellipsi
 export function CatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { isFavorite, toggleFavorite } = useFavorites();
+  const { uiLang, t } = useUiLang();
+
+  const sortOptions: Array<{ id: CatalogCategory; label: string }> = SORT_OPTION_IDS.map((id) => ({
+    id,
+    label:
+      id === "popular"
+        ? t("popular")
+        : id === "hits"
+          ? t("topRated")
+          : id === "latest"
+            ? t("latest")
+            : t("featured"),
+  }));
+
+  const statusOptions: Array<{ id: "" | MangaStatusFilter; label: string }> =
+    STATUS_OPTION_IDS.map((id) => ({
+      id,
+      label: id === "" ? t("all") : translateStatus(id, uiLang),
+    }));
 
   const submittedQuery = searchParams.get("q")?.trim() ?? "";
   const categoryParam = searchParams.get("category") as CatalogCategory | null;
@@ -263,11 +272,11 @@ export function CatalogPage() {
   return (
     <main className="catalog">
       {showFilterBar && (
-        <section className="discover-bar" aria-label="Discover filters">
+        <section className="discover-bar" aria-label={t("discover")}>
           {!submittedQuery && (
             <div className="filter-group">
               <label className="filter-label" htmlFor="sort-select">
-                Category
+                {t("category")}
               </label>
               <select
                 id="sort-select"
@@ -281,7 +290,7 @@ export function CatalogPage() {
                   })
                 }
               >
-                {SORT_OPTIONS.map((opt) => (
+                {sortOptions.map((opt) => (
                   <option key={opt.id} value={opt.id}>
                     {opt.label}
                   </option>
@@ -291,11 +300,11 @@ export function CatalogPage() {
           )}
 
           <div className="filter-group">
-            <span className="filter-label">Status</span>
-            <div className="lang-tabs" role="group" aria-label="Status filter">
-              {STATUS_OPTIONS.map((opt) => (
+            <span className="filter-label">{t("status")}</span>
+            <div className="lang-tabs" role="group" aria-label={t("status")}>
+              {statusOptions.map((opt) => (
                 <button
-                  key={opt.label}
+                  key={opt.id || "all"}
                   type="button"
                   className={`lang-tab ${currentStatus === opt.id ? "active" : ""}`}
                   onClick={() => updateParams({ status: opt.id, page: 1 })}
@@ -308,7 +317,7 @@ export function CatalogPage() {
 
           <div className="filter-group">
             <label className="filter-label" htmlFor="genre-select">
-              Genre
+              {t("genre")}
             </label>
             <select
               id="genre-select"
@@ -316,10 +325,10 @@ export function CatalogPage() {
               value={currentGenre}
               onChange={(e) => updateParams({ genre: e.target.value, page: 1 })}
             >
-              <option value="">All Genres</option>
+              <option value="">{t("allGenres")}</option>
               {genres.map((g) => (
                 <option key={g.id} value={g.id}>
-                  {g.name}
+                  {translateTag(g.name, uiLang)}
                 </option>
               ))}
             </select>
@@ -328,7 +337,7 @@ export function CatalogPage() {
           {!submittedQuery && (
             <div className="filter-group">
               <label className="filter-label" htmlFor="letter-select">
-                Letter
+                {t("letter")}
               </label>
               <select
                 id="letter-select"
@@ -355,7 +364,7 @@ export function CatalogPage() {
               }
             >
               <X size={14} />
-              <span>Clear Filters</span>
+              <span>{t("clearFilters")}</span>
             </button>
           )}
         </section>
@@ -363,9 +372,9 @@ export function CatalogPage() {
 
       <div className="catalog-header">
         <div className="catalog-controls" style={{ marginLeft: "auto" }}>
-          <div className="size-control" aria-label="Items per page">
-            <span className="size-label">Show</span>
-            <div className="lang-tabs" role="group" aria-label="Results per page">
+          <div className="size-control" aria-label={t("show")}>
+            <span className="size-label">{t("show")}</span>
+            <div className="lang-tabs" role="group" aria-label={t("show")}>
               {PAGE_SIZE_OPTIONS.map((size) => (
                 <button
                   key={size}
@@ -385,7 +394,7 @@ export function CatalogPage() {
               className="clear-button"
               onClick={() => setSearchParams({})}
             >
-              Back to Home
+              {t("backToHome")}
             </button>
           )}
         </div>
@@ -407,8 +416,12 @@ export function CatalogPage() {
       {!loading && !error && mangaList.length === 0 && (
         <p className="feedback">
           {submittedQuery
-            ? `No manga found for "${submittedQuery}".`
-            : "No manga matched those filters."}
+            ? uiLang === "es"
+              ? `No se encontraron mangas para "${submittedQuery}".`
+              : `No manga found for "${submittedQuery}".`
+            : uiLang === "es"
+              ? "No hay mangas que coincidan con esos filtros."
+              : "No manga matched those filters."}
         </p>
       )}
 
@@ -439,7 +452,7 @@ export function CatalogPage() {
                 onClick={() => handlePageChange(pagination.page - 1)}
               >
                 <ChevronLeft size={16} />
-                <span>Prev</span>
+                <span>{t("prev")}</span>
               </button>
 
               <div className="page-numbers">
@@ -470,7 +483,7 @@ export function CatalogPage() {
                 disabled={pagination.page >= pagination.totalPages}
                 onClick={() => handlePageChange(pagination.page + 1)}
               >
-                <span>Next</span>
+                <span>{t("next")}</span>
                 <ChevronRight size={16} />
               </button>
             </nav>

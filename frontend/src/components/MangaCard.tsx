@@ -1,5 +1,6 @@
 import { Heart } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useUiLang } from "../i18n";
 import { apiUrl } from "../lib/api";
 import type { MangaSummary } from "../types/manga";
 
@@ -16,11 +17,15 @@ export function MangaCard({
   onToggleFavorite,
   rank,
 }: MangaCardProps) {
+  const { t } = useUiLang();
+
   function handleFavoriteClick(e: React.MouseEvent<HTMLButtonElement>) {
     e.preventDefault();
     e.stopPropagation();
     onToggleFavorite(manga);
   }
+
+  const favLabel = isFavorite ? t("removeFromFavorites") : t("addToFavorites");
 
   return (
     <Link to={`/manga/${manga.id}`} className="manga-card">
@@ -33,7 +38,7 @@ export function MangaCard({
             loading="lazy"
           />
         ) : (
-          <div className="cover-fallback">No Cover</div>
+          <div className="cover-fallback">{t("noCover")}</div>
         )}
 
         {typeof rank === "number" && (
@@ -44,8 +49,8 @@ export function MangaCard({
           type="button"
           className={`card-fav-button ${isFavorite ? "active" : ""}`}
           onClick={handleFavoriteClick}
-          aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
-          title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+          aria-label={favLabel}
+          title={favLabel}
         >
           <Heart size={15} fill={isFavorite ? "currentColor" : "none"} />
         </button>

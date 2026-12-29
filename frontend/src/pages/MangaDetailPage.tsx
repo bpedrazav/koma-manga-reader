@@ -12,39 +12,54 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { MangaCard } from "../components/MangaCard";
 import { useFavorites } from "../hooks/useFavorites";
-import { useUiLang } from "../i18n";
+import { useReadingHistory } from "../hooks/useReadingHistory";
+import {
+  translateOriginLanguage,
+  translateStatus,
+  translateTag,
+  useUiLang,
+} from "../i18n";
 import { apiUrl } from "../lib/api";
 import type { ChapterFeedResult, ChapterSummary, MangaDetail, MangaSummary } from "../types/manga";
 
-const LANGUAGE_OPTIONS = [
-  { code: "en", label: "English" },
-  { code: "es", label: "Español" },
-  { code: "all", label: "All" },
-] as const;
-
-function formatDate(isoDate: string): string {
+function formatDate(isoDate: string, uiLang: "en" | "es"): string {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("en-US", {
+  return date.toLocaleDateString(uiLang === "es" ? "es-ES" : "en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
   });
 }
 
-function formatChapterLabel(ch: ChapterSummary): string {
-  if (!ch.chapter) return "Oneshot";
-  const num = Number(ch.chapter);
+function formatNumberLabel(chapter: string | null | undefined, oneshotLabel: string): string {
+  if (!chapter) return oneshotLabel;
+  const num = Number(chapter);
   if (Number.isInteger(num) && num >= 0 && num < 1000) {
     return `#${String(num).padStart(3, "0")}`;
   }
-  return `#${ch.chapter}`;
+  return `#${chapter}`;
+}
+
+function normalizeChapterId(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
 }
 
 export function MangaDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { isFavorite, toggleFavorite } = useFavorites();
+  const { getProgress } = useReadingHistory();
   const { uiLang, t } = useUiLang();
+
+  const languageOptions = [
+    { code: "en", label: "English" },
+    { code: "es", label: "Español" },
+    { code: "all", label: t("all") },
+  ] as const;
 
   const [manga, setManga] = useState<MangaDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(true);
@@ -69,7 +84,7 @@ export function MangaDetailPage() {
       // Ignore storage errors
     }
   }, [lang]);
-  const [fallbackNote, setFallbackNote] = useState<string | null>(null);
+  const [fallbackInfo, setFallbackInfo] = useState<{ from: string; to: string } | null>(null);
   const [order, setOrder] = useState<"desc" | "asc">("asc");
   const [showFullDesc, setShowFullDesc] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -110,7 +125,7 @@ export function MangaDetailPage() {
 
     async function loadChapters() {
       setChaptersLoading(true);
-      setFallbackNote(null);
+      setFallbackInfo(null);
       try {
         const params = new URLSearchParams({ lang, order });
         const res = await fetch(
@@ -121,9 +136,10 @@ export function MangaDetailPage() {
         const json = (await res.json()) as ChapterFeedResult;
         setChapters(json.data);
         if (json.fallbackFrom && json.activeLanguage !== json.fallbackFrom) {
-          setFallbackNote(
-            `No chapters in ${json.fallbackFrom.toUpperCase()} — showing ${json.activeLanguage.toUpperCase()} instead.`
-          );
+          setFallbackInfo({
+            from: json.fallbackFrom.toUpperCase(),
+            to: json.activeLanguage.toUpperCase(),
+          });
         }
       } catch (err) {
         if ((err as Error).name === "AbortError") return;
@@ -173,9 +189,9 @@ export function MangaDetailPage() {
         <div className="detail-hero-inner">
           <Link to="/" className="back-button">
             <ArrowLeft size={16} />
-            <span>Back</span>
+            <span>{t("back")}</span>
           </Link>
-          <p className="feedback">Loading manga...</p>
+          <p className="feedback">{t("loadingManga")}</p>
         </div>
       </main>
     );
@@ -187,7 +203,7 @@ export function MangaDetailPage() {
         <div className="detail-hero-inner">
           <Link to="/" className="back-button">
             <ArrowLeft size={16} />
-            <span>Back</span>
+            <span>{t("back")}</span>
           </Link>
           <p className="feedback error">{detailError ?? "Manga not found."}</p>
         </div>
@@ -206,12 +222,52 @@ export function MangaDetailPage() {
       ? chapters.find((ch) => !ch.externalUrl)
       : [...chapters].reverse().find((ch) => !ch.externalUrl);
 
+  const progress = getProgress(manga.id);
+  const progressChapterNorm = progress ? normalizeChapterId(progress.lastChapterId) : "";
+  const matchedResumeChapter = progress
+    ? chapters.find(
+        (ch) =>
+          !ch.externalUrl &&
+          (ch.id === progress.lastChapterId ||
+            normalizeChapterId(ch.id) === progressChapterNorm ||
+            (progress.lastChapterNumber !== null &&
+              ch.chapter !== null &&
+              Number(ch.chapter) === Number(progress.lastChapterNumber)))
+      )
+    : undefined;
+
+  const readChapterSet = new Set(progress?.readChapters ?? []);
+  const fallbackNote = fallbackInfo
+    ? uiLang === "es"
+      ? `No hay capítulos en ${fallbackInfo.from} — mostrando ${fallbackInfo.to}.`
+      : `No chapters in ${fallbackInfo.from} — showing ${fallbackInfo.to} instead.`
+    : null;
+
+  const heroCtaTarget = progress
+    ? {
+        id: matchedResumeChapter?.id ?? progress.lastChapterId,
+        label: `${t("resume")} ${formatNumberLabel(
+          matchedResumeChapter?.chapter ?? progress.lastChapterNumber,
+          t("oneshot")
+        )}`,
+        lang: matchedResumeChapter ? lang : progress.lastLang,
+        chapterNumber: matchedResumeChapter?.chapter ?? progress.lastChapterNumber,
+      }
+    : firstReadableChapter
+      ? {
+          id: firstReadableChapter.id,
+          label: `${t("read")} ${formatNumberLabel(firstReadableChapter.chapter, t("oneshot"))}`,
+          lang,
+          chapterNumber: firstReadableChapter.chapter,
+        }
+      : null;
+
   return (
     <main className="detail-page">
       <div className="detail-top-bar">
         <Link to="/" className="back-button">
           <ArrowLeft size={15} />
-          <span>Back</span>
+          <span>{t("back")}</span>
         </Link>
       </div>
 
@@ -232,7 +288,7 @@ export function MangaDetailPage() {
                 alt={manga.title}
               />
             ) : (
-              <div className="cover-fallback">No Cover</div>
+              <div className="cover-fallback">{t("noCover")}</div>
             )}
           </div>
 
@@ -241,13 +297,13 @@ export function MangaDetailPage() {
 
             <div className="detail-meta-row">
               {manga.author && <span className="detail-author">{manga.author}</span>}
-              <span className="detail-status">{manga.status}</span>
+              <span className="detail-status">{translateStatus(manga.status, uiLang)}</span>
               {manga.year && <span>{manga.year}</span>}
             </div>
 
             {manga.description && (
               <div className="detail-description">
-                <p className="synopsis-label">Overview</p>
+                <p className="synopsis-label">{t("overview")}</p>
                 <p>{displayedDescription}</p>
                 {longDescription && (
                   <button
@@ -255,7 +311,7 @@ export function MangaDetailPage() {
                     className="text-link-button"
                     onClick={() => setShowFullDesc((prev) => !prev)}
                   >
-                    {showFullDesc ? "Show less" : "Show more"}
+                    {showFullDesc ? t("showLess") : t("showMore")}
                   </button>
                 )}
               </div>
@@ -272,25 +328,26 @@ export function MangaDetailPage() {
                   fill={isFavorite(manga.id) ? "currentColor" : "none"}
                 />
                 <span>
-                  {isFavorite(manga.id) ? "In Favorites" : "Add to Favorites"}
+                  {isFavorite(manga.id) ? t("inFavorites") : t("addToFavorites")}
                 </span>
               </button>
 
-              {firstReadableChapter && (
+              {heroCtaTarget && (
                 <Link
-                  to={`/read/${encodeURIComponent(firstReadableChapter.id)}`}
+                  to={`/read/${encodeURIComponent(heroCtaTarget.id)}`}
                   state={{
                     chapters,
                     mangaId: manga.id,
                     mangaTitle: manga.title,
-                    lang,
+                    mangaCoverUrl: manga.coverUrl,
+                    mangaStatus: manga.status,
+                    chapterNumber: heroCtaTarget.chapterNumber,
+                    lang: heroCtaTarget.lang,
                   }}
                   className="read-first-cta"
                 >
                   <BookOpen size={16} />
-                  <span>
-                    Read {formatChapterLabel(firstReadableChapter)}
-                  </span>
+                  <span>{heroCtaTarget.label}</span>
                 </Link>
               )}
             </div>
@@ -301,17 +358,17 @@ export function MangaDetailPage() {
       <section className="chapters-wrapper">
         <div className="chapters-toolbar">
           <h2 className="chapters-heading">
-            Chapter List {!chaptersLoading && `(${chapters.length})`}
+            {t("chapterList")} {!chaptersLoading && `(${chapters.length})`}
           </h2>
 
           <button
             type="button"
             className="sort-button"
             onClick={() => setOrder((prev) => (prev === "desc" ? "asc" : "desc"))}
-            title="Toggle chapter order"
+            title={order === "desc" ? t("newest") : t("oldest")}
           >
             <ArrowUpDown size={15} />
-            <span>{order === "desc" ? "Newest" : "Oldest"}</span>
+            <span>{order === "desc" ? t("newest") : t("oldest")}</span>
           </button>
         </div>
 
@@ -353,20 +410,31 @@ export function MangaDetailPage() {
               </div>
             </div>
           ) : chapters.length === 0 ? (
-            <p className="feedback">
-              No chapters available in this language. Try switching to another language in the sidebar.
-            </p>
+            <p className="feedback">{t("noChaptersAvailable")}</p>
           ) : (
             <div className="chapter-scroll-box">
               <div className="chapter-list">
                 {chapters.map((ch) => {
-                  const label = formatChapterLabel(ch);
+                  const label = formatNumberLabel(ch.chapter, t("oneshot"));
                   const thumb = ch.thumbnailUrl ?? manga.coverUrl;
                   const metaParts = [
-                    formatDate(ch.publishedAt),
+                    formatDate(ch.publishedAt, uiLang),
                     ch.pages > 0 ? `${ch.pages}p` : null,
                     lang === "all" ? ch.language.toUpperCase() : null,
                   ].filter(Boolean);
+
+                  const isLastRead = Boolean(
+                    progress &&
+                      (ch.id === progress.lastChapterId ||
+                        normalizeChapterId(ch.id) === progressChapterNorm ||
+                        (progress.lastChapterNumber !== null &&
+                          ch.chapter !== null &&
+                          Number(ch.chapter) === Number(progress.lastChapterNumber)))
+                  );
+                  const chKey = ch.chapter?.trim()
+                    ? `ch:${ch.chapter.trim()}`
+                    : `id:${ch.id}`;
+                  const isRead = isLastRead || readChapterSet.has(chKey);
 
                   if (ch.externalUrl) {
                     return (
@@ -396,7 +464,7 @@ export function MangaDetailPage() {
                         </div>
                         <span className="chapter-badge external">
                           <ExternalLink size={12} />
-                          External
+                          {t("external")}
                         </span>
                       </a>
                     );
@@ -410,9 +478,12 @@ export function MangaDetailPage() {
                         chapters,
                         mangaId: manga.id,
                         mangaTitle: manga.title,
+                        mangaCoverUrl: manga.coverUrl,
+                        mangaStatus: manga.status,
+                        chapterNumber: ch.chapter,
                         lang,
                       }}
-                      className="chapter-row"
+                      className={`chapter-row${isLastRead ? " last-read" : isRead ? " is-read" : ""}`}
                     >
                       <div className="chapter-left">
                         {thumb && (
@@ -431,9 +502,9 @@ export function MangaDetailPage() {
                           {ch.title && <span className="chapter-title">{ch.title}</span>}
                         </div>
                       </div>
-                      <span className="chapter-badge">
+                      <span className={`chapter-badge${isLastRead ? " current" : ""}`}>
                         <BookOpen size={12} />
-                        Read
+                        {isLastRead ? t("lastRead") : t("read")}
                       </span>
                     </Link>
                   );
@@ -445,9 +516,9 @@ export function MangaDetailPage() {
 
         <aside className="detail-sidebar">
           <div className="sidebar-card">
-            <h3 className="sidebar-heading">Available Languages</h3>
-            <div className="sidebar-lang-grid" role="tablist" aria-label="Chapter language">
-              {LANGUAGE_OPTIONS.map((opt) => (
+            <h3 className="sidebar-heading">{t("availableLanguages")}</h3>
+            <div className="sidebar-lang-grid" role="tablist" aria-label={t("availableLanguages")}>
+              {languageOptions.map((opt) => (
                 <button
                   key={opt.code}
                   type="button"
@@ -463,21 +534,21 @@ export function MangaDetailPage() {
           </div>
 
           <div className="sidebar-card">
-            <h3 className="sidebar-heading">Series Info</h3>
+            <h3 className="sidebar-heading">{t("seriesInfo")}</h3>
             <dl className="series-info-list">
               <div className="series-info-row">
-                <dt>Status</dt>
-                <dd>{manga.status}</dd>
+                <dt>{t("status")}</dt>
+                <dd>{translateStatus(manga.status, uiLang)}</dd>
               </div>
               {manga.year && (
                 <div className="series-info-row">
-                  <dt>Release</dt>
+                  <dt>{t("release")}</dt>
                   <dd>{manga.year}</dd>
                 </div>
               )}
               <div className="series-info-row">
-                <dt>Origin</dt>
-                <dd>{manga.originalLanguage.toUpperCase()}</dd>
+                <dt>{t("origin")}</dt>
+                <dd>{translateOriginLanguage(manga.originalLanguage, uiLang)}</dd>
               </div>
             </dl>
 
@@ -485,7 +556,7 @@ export function MangaDetailPage() {
               <div className="tag-list">
                 {manga.tags.map((tag) => (
                   <span key={tag} className="tag-pill">
-                    {tag}
+                    {translateTag(tag, uiLang)}
                   </span>
                 ))}
               </div>
@@ -494,11 +565,11 @@ export function MangaDetailPage() {
 
             <div className="sidebar-card sidebar-share-row">
               <span className="sidebar-heading" style={{ margin: 0 }}>
-                Share
+                {t("share")}
               </span>
               <button type="button" className="share-button" onClick={handleShare}>
                 {copied ? <Check size={15} /> : <Share2 size={15} />}
-                <span>{copied ? "Copied" : "Copy Link"}</span>
+                <span>{copied ? t("copied") : t("copyLink")}</span>
               </button>
             </div>
           </aside>

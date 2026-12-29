@@ -164,7 +164,7 @@ export function SettingsPage({
                       onClick={() => setConfirmDelete(false)}
                       disabled={deleting}
                     >
-                      Cancel
+                      {t("cancel")}
                     </button>
                     <button
                       type="button"
@@ -172,7 +172,7 @@ export function SettingsPage({
                       onClick={() => void handleDelete()}
                       disabled={deleting}
                     >
-                      {deleting ? "Deleting..." : "Confirm"}
+                      {deleting ? t("deleting") : t("confirm")}
                     </button>
                   </div>
                 )}
@@ -208,7 +208,7 @@ export function SettingsPage({
           </div>
         </section>
 
-        <p className="settings-version">Koma Manga Reader · v{APP_VERSION}</p>
+        <footer className="settings-version">Koma Manga Reader · v{APP_VERSION}</footer>
       </div>
     </main>
   );

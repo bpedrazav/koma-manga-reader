@@ -5,8 +5,9 @@ import {
   Columns2,
   ScrollText,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useReadingHistory } from "../hooks/useReadingHistory";
 import { useUiLang } from "../i18n";
 import { apiUrl } from "../lib/api";
 import type { ChapterPagesResult, ChapterSummary } from "../types/manga";
@@ -115,6 +116,9 @@ interface ReaderLocationState {
   chapters?: ChapterSummary[];
   mangaId?: string;
   mangaTitle?: string;
+  mangaCoverUrl?: string | null;
+  mangaStatus?: string;
+  chapterNumber?: string | null;
   lang?: string;
 }
 
@@ -122,7 +126,8 @@ export function ReaderPage() {
   const { chapterId } = useParams<{ chapterId: string }>();
   const navigate = useNavigate();
   const location = useLocation();
-  const { uiLang } = useUiLang();
+  const { uiLang, t } = useUiLang();
+  const { recordRead } = useReadingHistory();
   const state = (location.state as ReaderLocationState | null) ?? null;
 
   const [data, setData] = useState<ChapterPagesResult | null>(null);
@@ -136,6 +141,7 @@ export function ReaderPage() {
   const [quality, setQuality] = useState<"data-saver" | "data">("data-saver");
   const [currentPage, setCurrentPage] = useState(0);
   const [hudVisible, setHudVisible] = useState(true);
+  const lastRecordedKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!chapterId) return;
@@ -169,13 +175,16 @@ export function ReaderPage() {
     return () => controller.abort();
   }, [chapterId]);
 
+  const effectiveMangaId = data?.mangaId ?? state?.mangaId ?? null;
+  const effectiveLang = state?.lang ?? data?.language ?? "en";
+
   useEffect(() => {
-    if (chapterList.length > 0 || !data?.mangaId) return;
+    if (chapterList.length > 0 || !effectiveMangaId) return;
     const controller = new AbortController();
 
     fetch(
       apiUrl(
-        `/api/manga/${encodeURIComponent(data.mangaId)}/chapters?lang=${encodeURIComponent(data.language)}&order=asc`
+        `/api/manga/${encodeURIComponent(effectiveMangaId)}/chapters?lang=${encodeURIComponent(effectiveLang)}&order=asc`
       ),
       { signal: controller.signal }
     )
@@ -188,7 +197,7 @@ export function ReaderPage() {
       });
 
     return () => controller.abort();
-  }, [chapterList.length, data?.mangaId, data?.language]);
+  }, [chapterList.length, effectiveMangaId, effectiveLang]);
 
   useEffect(() => {
     if (mode !== "single" || !data) return;
@@ -221,15 +230,63 @@ export function ReaderPage() {
   const currentIdx = readableChapters.findIndex(
     (ch) => ch.id === chapterId || normalizeChapterId(ch.id) === normalizedCurrentId
   );
+  const currentChapterObj = currentIdx >= 0 ? readableChapters[currentIdx] : null;
   const prevChapter = currentIdx > 0 ? readableChapters[currentIdx - 1] : null;
   const nextChapter =
     currentIdx >= 0 && currentIdx < readableChapters.length - 1
       ? readableChapters[currentIdx + 1]
       : null;
 
-  const mangaId = data?.mangaId ?? state?.mangaId;
+  const mangaId = effectiveMangaId ?? undefined;
   const mangaTitle = data?.mangaTitle ?? state?.mangaTitle ?? "Manga";
-  const chapterLabel = data?.chapter ? `Ch. ${data.chapter}` : "Chapter";
+  const effectiveChapterNum =
+    data?.chapter ?? currentChapterObj?.chapter ?? state?.chapterNumber ?? null;
+  const effectiveChapterTitle =
+    data?.title ?? currentChapterObj?.title ?? null;
+  const chapterLabel = effectiveChapterNum
+    ? `${t("chapterShort")} ${effectiveChapterNum}`
+    : t("chapterWord");
+
+  const isSeriesFinished = state?.mangaStatus?.toLowerCase() === "completed";
+  const reachedEnd =
+    readableChapters.length > 0 &&
+    currentIdx === readableChapters.length - 1 &&
+    (isSeriesFinished || readableChapters.length === 1);
+
+  useEffect(() => {
+    if (loading || error || !data || !effectiveMangaId || !chapterId) return;
+    const recordKey = `${effectiveMangaId}::${chapterId}::${readableChapters.length}::${reachedEnd ? 1 : 0}`;
+    if (lastRecordedKeyRef.current === recordKey) return;
+    lastRecordedKeyRef.current = recordKey;
+
+    recordRead({
+      mangaId: effectiveMangaId,
+      title: mangaTitle,
+      coverUrl: state?.mangaCoverUrl ?? null,
+      mangaStatus: state?.mangaStatus,
+      chapterId,
+      chapterNumber: effectiveChapterNum,
+      chapterTitle: effectiveChapterTitle,
+      lang: effectiveLang,
+      totalChapters: readableChapters.length,
+      reachedEnd,
+    });
+  }, [
+    loading,
+    error,
+    data,
+    effectiveMangaId,
+    chapterId,
+    mangaTitle,
+    state?.mangaCoverUrl,
+    state?.mangaStatus,
+    effectiveChapterNum,
+    effectiveChapterTitle,
+    effectiveLang,
+    readableChapters.length,
+    reachedEnd,
+    recordRead,
+  ]);
 
   function goToChapter(target: ChapterSummary) {
     navigate(`/read/${encodeURIComponent(target.id)}`, {
@@ -237,7 +294,10 @@ export function ReaderPage() {
         chapters: chapterList,
         mangaId,
         mangaTitle,
-        lang: state?.lang ?? data?.language,
+        mangaCoverUrl: state?.mangaCoverUrl ?? null,
+        mangaStatus: state?.mangaStatus,
+        chapterNumber: target.chapter,
+        lang: effectiveLang,
       },
     });
   }
@@ -250,7 +310,7 @@ export function ReaderPage() {
             {mangaId ? (
               <Link to={`/manga/${mangaId}`} className="reader-back-btn">
                 <ArrowLeft size={16} />
-                <span>Back</span>
+                <span>{t("back")}</span>
               </Link>
             ) : (
               <button
@@ -259,7 +319,7 @@ export function ReaderPage() {
                 onClick={() => navigate(-1)}
               >
                 <ArrowLeft size={16} />
-                <span>Back</span>
+                <span>{t("back")}</span>
               </button>
             )}
 
@@ -267,7 +327,7 @@ export function ReaderPage() {
               <span className="reader-manga-name">{mangaTitle}</span>
               <span className="reader-chapter-name">
                 {chapterLabel}
-                {data?.title ? ` · ${data.title}` : ""}
+                {effectiveChapterTitle ? ` · ${effectiveChapterTitle}` : ""}
               </span>
             </div>
           </div>
@@ -281,7 +341,7 @@ export function ReaderPage() {
               }
               title="Toggle image quality"
             >
-              {quality === "data-saver" ? "Data Saver" : "Original"}
+              {quality === "data-saver" ? t("dataSaver") : t("original")}
             </button>
 
             <button
@@ -293,7 +353,7 @@ export function ReaderPage() {
               title="Switch reading mode"
             >
               {mode === "scroll" ? <ScrollText size={14} /> : <Columns2 size={14} />}
-              <span>{mode === "scroll" ? "Scroll" : "Page"}</span>
+              <span>{mode === "scroll" ? t("scrollMode") : t("pageMode")}</span>
             </button>
           </div>
         </div>
@@ -303,11 +363,11 @@ export function ReaderPage() {
         className="reader-stage"
         onClick={() => setHudVisible((prev) => !prev)}
       >
-        {loading && <p className="reader-feedback">Loading chapter pages...</p>}
+        {loading && <p className="reader-feedback">{t("loadingPages")}</p>}
         {error && <p className="reader-feedback error">{error}</p>}
 
         {!loading && !error && data && data.pages.length === 0 && (
-          <p className="reader-feedback">No pages available for this chapter.</p>
+          <p className="reader-feedback">{t("noPagesAvailable")}</p>
         )}
 
         {!loading && !error && data && data.pages.length > 0 && mode === "scroll" && (
@@ -374,7 +434,7 @@ export function ReaderPage() {
             onClick={() => prevChapter && goToChapter(prevChapter)}
           >
             <ChevronLeft size={16} />
-            <span>Prev Ch.</span>
+            <span>{t("prevChapter")}</span>
           </button>
 
           {data && data.pages.length > 0 && mode === "single" ? (
@@ -394,7 +454,7 @@ export function ReaderPage() {
             </div>
           ) : (
             <span className="reader-page-counter">
-              {data ? `${data.pageCount} pages` : ""}
+              {data ? `${data.pageCount} ${t("pagesWord")}` : ""}
             </span>
           )}
 
@@ -404,7 +464,7 @@ export function ReaderPage() {
             disabled={!nextChapter}
             onClick={() => nextChapter && goToChapter(nextChapter)}
           >
-            <span>Next Ch.</span>
+            <span>{t("nextChapter")}</span>
             <ChevronRight size={16} />
           </button>
         </div>
