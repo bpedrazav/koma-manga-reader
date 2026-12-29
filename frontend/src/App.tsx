@@ -26,7 +26,7 @@ export function App() {
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const { favorites } = useFavorites();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { t } = useUiLang();
 
   const [query, setQuery] = useState(searchParams.get("q") ?? "");
@@ -181,7 +181,7 @@ export function App() {
                 <Settings size={18} />
               </Link>
 
-              {!user && (
+              {!user && !authLoading && (
                 <div className="navbar-actions">
                   <Link
                     to="/auth?mode=register"

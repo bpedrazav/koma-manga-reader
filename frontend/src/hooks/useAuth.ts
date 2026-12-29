@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { apiFetch, setStoredToken } from "../lib/api";
-
+import { apiFetch, getStoredToken, setStoredToken } from "../lib/api";
 import type { MangaSummary } from "../types/manga";
 
 export interface AuthUser {
@@ -12,34 +11,62 @@ export interface AuthUser {
 }
 
 const AUTH_EVENT = "koma:auth-changed";
+const USER_STORAGE_KEY = "koma_auth_user";
 
-let cachedUser: AuthUser | null = null;
+function readStoredUser(): AuthUser | null {
+  try {
+    if (!getStoredToken()) return null;
+    const raw = localStorage.getItem(USER_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as AuthUser) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredUser(user: AuthUser | null): void {
+  try {
+    if (user) localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+    else localStorage.removeItem(USER_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+let cachedUser: AuthUser | null = readStoredUser();
 let initialized = false;
+let refreshPromise: Promise<void> | null = null;
 
 export function useAuth() {
   const [user, setUser] = useState<AuthUser | null>(cachedUser);
-  const [loading, setLoading] = useState(!initialized);
+  const [loading, setLoading] = useState(!initialized && Boolean(getStoredToken()));
 
   const refresh = useCallback(async () => {
-    try {
-      const res = await apiFetch("/api/auth/me");
-      if (res.ok) {
-        const json = (await res.json()) as { user: AuthUser };
-        cachedUser = json.user;
-      } else {
-        cachedUser = null;
-        if (res.status === 401) {
+    if (refreshPromise) return refreshPromise;
+
+    refreshPromise = (async () => {
+      try {
+        const res = await apiFetch("/api/auth/me");
+        if (res.ok) {
+          const json = (await res.json()) as { user: AuthUser };
+          cachedUser = json.user;
+          writeStoredUser(json.user);
+        } else if (res.status === 401) {
+          cachedUser = null;
           setStoredToken(null);
+          writeStoredUser(null);
         }
+      } catch {
+        // Keep cachedUser on transient network error
+      } finally {
+        initialized = true;
+        refreshPromise = null;
+        setUser(cachedUser);
+        setLoading(false);
+        window.dispatchEvent(new Event(AUTH_EVENT));
       }
-    } catch {
-      cachedUser = null;
-    } finally {
-      initialized = true;
-      setUser(cachedUser);
-      setLoading(false);
-      window.dispatchEvent(new Event(AUTH_EVENT));
-    }
+    })();
+
+    return refreshPromise;
   }, []);
 
   useEffect(() => {
@@ -68,6 +95,7 @@ export function useAuth() {
       }
       setStoredToken(json.token ?? null);
       cachedUser = json.user;
+      writeStoredUser(json.user);
       setUser(json.user);
       window.dispatchEvent(new Event(AUTH_EVENT));
       return json.user;
@@ -91,6 +119,7 @@ export function useAuth() {
     }
     setStoredToken(json.token ?? null);
     cachedUser = json.user;
+    writeStoredUser(json.user);
     setUser(json.user);
     window.dispatchEvent(new Event(AUTH_EVENT));
     return json.user;
@@ -102,6 +131,7 @@ export function useAuth() {
     } finally {
       setStoredToken(null);
       cachedUser = null;
+      writeStoredUser(null);
       setUser(null);
       window.dispatchEvent(new Event(AUTH_EVENT));
     }
@@ -115,6 +145,7 @@ export function useAuth() {
     }
     setStoredToken(null);
     cachedUser = null;
+    writeStoredUser(null);
     setUser(null);
     window.dispatchEvent(new Event(AUTH_EVENT));
   }, []);
