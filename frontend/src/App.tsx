@@ -140,46 +140,48 @@ export function App() {
             </div>
 
             <div className="navbar-right">
-              {searchOpen ? (
-                <form className="nav-search-inline" onSubmit={handleSubmit}>
-                  <Search size={15} className="nav-search-icon" />
-                  <input
-                    ref={searchInputRef}
-                    className="nav-search-input"
-                    type="text"
-                    placeholder={t("searchPlaceholder")}
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
+              <div className="navbar-tools">
+                {searchOpen ? (
+                  <form className="nav-search-inline" onSubmit={handleSubmit}>
+                    <Search size={15} className="nav-search-icon" />
+                    <input
+                      ref={searchInputRef}
+                      className="nav-search-input"
+                      type="text"
+                      placeholder={t("searchPlaceholder")}
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="nav-search-close"
+                      onClick={handleCloseSearch}
+                      aria-label="Close search"
+                    >
+                      <X size={15} />
+                    </button>
+                  </form>
+                ) : (
                   <button
                     type="button"
-                    className="nav-search-close"
-                    onClick={handleCloseSearch}
-                    aria-label="Close search"
+                    className="nav-icon-button"
+                    onClick={() => setSearchOpen(true)}
+                    aria-label="Open search"
+                    title="Search"
                   >
-                    <X size={15} />
+                    <Search size={19} />
                   </button>
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  className="nav-icon-button"
-                  onClick={() => setSearchOpen(true)}
-                  aria-label="Open search"
-                  title="Search"
-                >
-                  <Search size={19} />
-                </button>
-              )}
+                )}
 
-              <Link
-                to="/settings"
-                className={`nav-icon-button ${isSettings ? "active" : ""}`}
-                aria-label={t("settings")}
-                title={t("settings")}
-              >
-                <Settings size={18} />
-              </Link>
+                <Link
+                  to="/settings"
+                  className={`nav-icon-button ${isSettings ? "active" : ""}`}
+                  aria-label={t("settings")}
+                  title={t("settings")}
+                >
+                  <Settings size={18} />
+                </Link>
+              </div>
 
               {!user && !authLoading && (
                 <div className="navbar-actions">

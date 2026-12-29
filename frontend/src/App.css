@@ -102,6 +102,12 @@
   flex-shrink: 0;
 }
 
+.navbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .nav-icon-button {
   display: inline-flex;
   align-items: center;
@@ -736,6 +742,114 @@
   50% {
     opacity: 0.45;
   }
+}
+
+/* Chapter Loading State */
+.chapters-loading-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.chapters-loading-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.chapters-spinner {
+  color: var(--text);
+  flex-shrink: 0;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.chapters-loading-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chapters-loading-title {
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.chapters-loading-sub {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.chapters-loading-bar {
+  position: relative;
+  height: 3px;
+  width: 100%;
+  border-radius: 999px;
+  background-color: var(--border);
+  overflow: hidden;
+}
+
+.chapters-loading-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 38%;
+  border-radius: 999px;
+  background-color: var(--text);
+  opacity: 0.75;
+  animation: loadingSweep 1.3s ease-in-out infinite;
+}
+
+@keyframes loadingSweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(270%);
+  }
+}
+
+.chapter-skeleton {
+  pointer-events: none;
+  background-color: var(--bg);
+}
+
+.skeleton-block {
+  background-color: var(--border);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.chapter-skel-num {
+  width: 68px;
+  height: 12px;
+  margin-top: 0;
+  background-color: var(--border);
+}
+
+.chapter-skel-title {
+  width: 140px;
+  height: 10px;
+  margin-top: 4px;
+  background-color: var(--border);
+}
+
+.skeleton-pill {
+  width: 66px;
+  height: 30px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  background-color: var(--border);
+  animation: pulse 1.4s ease-in-out infinite;
 }
 
 /* Catalog Pagination */
@@ -2059,12 +2173,24 @@
   }
 
   .navbar-right {
+    display: contents;
+  }
+
+  .navbar-tools {
     order: 2;
     margin-left: auto;
   }
 
-  .nav-links {
+  .navbar-actions {
     order: 3;
+    width: 100%;
+    justify-content: center;
+    gap: 10px;
+    padding-top: 2px;
+  }
+
+  .nav-links {
+    order: 4;
     width: 100%;
     overflow-x: auto;
     padding-top: 4px;

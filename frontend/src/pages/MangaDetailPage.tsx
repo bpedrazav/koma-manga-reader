@@ -5,6 +5,7 @@ import {
   Check,
   ExternalLink,
   Heart,
+  Loader2,
   Share2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -277,7 +278,7 @@ export function MangaDetailPage() {
 
               {firstReadableChapter && (
                 <Link
-                  to={`/read/${firstReadableChapter.id}`}
+                  to={`/read/${encodeURIComponent(firstReadableChapter.id)}`}
                   state={{
                     chapters,
                     mangaId: manga.id,
@@ -319,7 +320,38 @@ export function MangaDetailPage() {
             {fallbackNote && <p className="fallback-banner">{fallbackNote}</p>}
 
           {chaptersLoading ? (
-            <p className="feedback">Loading chapters...</p>
+            <div className="chapters-loading-box" role="status" aria-live="polite">
+              <div className="chapters-loading-header">
+                <Loader2 size={18} className="chapters-spinner" />
+                <div className="chapters-loading-copy">
+                  <span className="chapters-loading-title">
+                    {uiLang === "es"
+                      ? "Buscando capítulos en los servidores..."
+                      : "Searching servers for chapters..."}
+                  </span>
+                  <span className="chapters-loading-sub">
+                    {uiLang === "es"
+                      ? "Esto puede tardar unos segundos"
+                      : "This may take a few seconds"}
+                  </span>
+                </div>
+              </div>
+              <div className="chapters-loading-bar" aria-hidden="true" />
+              <div className="chapter-list">
+                {Array.from({ length: 5 }).map((_, idx) => (
+                  <div key={idx} className="chapter-row chapter-skeleton" aria-hidden="true">
+                    <div className="chapter-left">
+                      <div className="chapter-thumb skeleton-block" />
+                      <div className="chapter-text">
+                        <div className="skeleton-line chapter-skel-num" />
+                        <div className="skeleton-line short chapter-skel-title" />
+                      </div>
+                    </div>
+                    <div className="skeleton-pill" />
+                  </div>
+                ))}
+              </div>
+            </div>
           ) : chapters.length === 0 ? (
             <p className="feedback">
               No chapters available in this language. Try switching to another language in the sidebar.
@@ -373,7 +405,7 @@ export function MangaDetailPage() {
                   return (
                     <Link
                       key={ch.id}
-                      to={`/read/${ch.id}`}
+                      to={`/read/${encodeURIComponent(ch.id)}`}
                       state={{
                         chapters,
                         mangaId: manga.id,

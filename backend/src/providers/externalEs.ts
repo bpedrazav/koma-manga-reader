@@ -15,7 +15,7 @@ export async function fetchExternalSpanishChapters(
 
   const params = new URLSearchParams({ title, order });
   const res = await fetch(`${PROVIDER_URL}/chapters?${params.toString()}`, {
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(25000),
   });
   if (!res.ok) return [];
 
@@ -52,7 +52,7 @@ export async function fetchExternalSpanishPages(
   const rawId = decodeURIComponent(encodedId.replace(/^es:/, ''));
   const res = await fetch(
     `${PROVIDER_URL}/pages?id=${encodeURIComponent(rawId)}`,
-    { signal: AbortSignal.timeout(10000) }
+    { signal: AbortSignal.timeout(25000) }
   );
   if (!res.ok) {
     throw new Error(`External Spanish provider failed: ${res.status}`);
