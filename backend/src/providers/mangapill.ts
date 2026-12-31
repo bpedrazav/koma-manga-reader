@@ -12,8 +12,10 @@ function normalizeTitle(str: string): string {
 }
 
 function parseChapterNumber(text: string): string | null {
-  const match = text.match(/chapter\s+(\d+(?:\.\d+)?)/i) ?? text.match(/(\d+(?:\.\d+)?)/);
-  return match ? match[1] : null;
+  const chapterMatch = text.match(/chapter[\s_-]+(\d+(?:\.\d+)?)/i);
+  if (chapterMatch) return chapterMatch[1];
+  const allNumbers = [...text.matchAll(/(\d+(?:\.\d+)?)/g)];
+  return allNumbers.length > 0 ? allNumbers[allNumbers.length - 1][1] : null;
 }
 
 function pickBestMangaPath(html: string, query: string): string | null {
@@ -133,14 +135,17 @@ export async function fetchMangaPillPages(encodedId: string): Promise<ChapterPag
 
   const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
   const rawTitle = titleMatch ? titleMatch[1].replace(/\s*-\s*Mangapill.*$/i, '').trim() : null;
-  const chapterNum = parseChapterNumber(path);
+  const chapterNum = parseChapterNumber(path) ?? (rawTitle ? parseChapterNumber(rawTitle) : null);
+  const cleanedMangaTitle = rawTitle
+    ? rawTitle.replace(/\s+chapter[\s_-]+[\d.]+.*$/i, '').trim() || rawTitle
+    : null;
 
   return {
     chapterId: encodedId,
     mangaId: null,
-    mangaTitle: rawTitle,
+    mangaTitle: cleanedMangaTitle,
     chapter: chapterNum,
-    title: null,
+    title: chapterNum ? `Chapter ${chapterNum}` : null,
     language: 'en',
     pageCount: imageUrls.length,
     pages: imageUrls.map((url, index) => {

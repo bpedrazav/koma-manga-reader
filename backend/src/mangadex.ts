@@ -32,6 +32,8 @@ export interface MangaQueryOptions {
   status?: MangaStatusFilter;
   genre?: string;
   letter?: string;
+  safeOnly?: boolean;
+  excludeTags?: string[];
 }
 
 export interface GenreTag {
@@ -318,8 +320,16 @@ export async function fetchMangaList(options: MangaQueryOptions = {}): Promise<M
   const params = new URLSearchParams();
   params.append('includes[]', 'cover_art');
   params.append('contentRating[]', 'safe');
-  params.append('contentRating[]', 'suggestive');
+  if (!options.safeOnly) {
+    params.append('contentRating[]', 'suggestive');
+  }
   params.set('hasAvailableChapters', 'true');
+
+  if (options.excludeTags?.length) {
+    for (const tagId of options.excludeTags) {
+      params.append('excludedTags[]', tagId);
+    }
+  }
 
   if (options.status) {
     params.append('status[]', options.status);
@@ -719,6 +729,39 @@ const ACTION_GENRE_ID = '391b0423-d847-456f-aff0-8b0cfc03066b';
 const ROMANCE_GENRE_ID = '423e2eae-a7a2-4a8b-ac03-a8351462d71d';
 const FANTASY_GENRE_ID = 'cdc58593-87dd-415e-bbc0-2ec27bf404cc';
 const COMEDY_GENRE_ID = '4d32cc48-9f00-4cca-9b5a-a839f0764984';
+const PSYCHOLOGICAL_GENRE_ID = '3b60b75c-a2d7-4860-ab56-05f391bb889c';
+const SCIFI_GENRE_ID = '256c8bd9-4904-4360-bf4f-508a76d67183';
+const SPORTS_GENRE_ID = '69964a64-2f90-4d33-beeb-f3ed2875eb4c';
+const ADVENTURE_GENRE_ID = '87cc87cd-a395-47af-b27a-93258283bbc6';
+const HORROR_GENRE_ID = 'cdad7e68-1419-41dd-bdce-27753074a640';
+const MYSTERY_GENRE_ID = 'ee968100-4191-4968-93d3-f82d72be7e46';
+const HISTORICAL_GENRE_ID = '33771934-028e-4cb3-8744-691e866a923e';
+const HAREM_TAG_ID = 'aafb99c1-7f60-43fa-b75f-fc9502ce29c7';
+const REVERSE_HAREM_TAG_ID = '65761a2a-415e-47f3-bef2-a9dababba7a6';
+
+const HOME_EXCLUDED_TAGS = [HAREM_TAG_ID, REVERSE_HAREM_TAG_ID];
+const HOME_POOLS_CACHE_TTL_MS = 25 * 60 * 1000;
+
+interface ShelfDefinition {
+  id: string;
+  title: string;
+  viewAllTo: string;
+  load: () => Promise<MangaSummary[]>;
+}
+
+let homePoolsCache: {
+  expiresAt: number;
+  pools: Map<string, MangaSummary[]>;
+} | null = null;
+
+function shuffleArray<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
 
 function pickUniqueItems(items: MangaSummary[], seen: Set<string>, max = 15): MangaSummary[] {
   const picked: MangaSummary[] = [];
@@ -731,71 +774,305 @@ function pickUniqueItems(items: MangaSummary[], seen: Set<string>, max = 15): Ma
   return picked;
 }
 
+const HOME_POPULAR_DEF: ShelfDefinition = {
+  id: 'popular',
+  title: 'Popular Now',
+  viewAllTo: '/?category=ranking',
+  load: async () => {
+    const mainstream = await fetchMainstreamRanking(1, 36);
+    if (mainstream && mainstream.data.length > 0) return mainstream.data;
+    const fallback = await fetchMangaList({
+      category: 'popular',
+      limit: 45,
+      safeOnly: true,
+      excludeTags: HOME_EXCLUDED_TAGS,
+    });
+    return fallback.data;
+  },
+};
+
+const HOME_HITS_DEF: ShelfDefinition = {
+  id: 'hits',
+  title: 'Top Rated',
+  viewAllTo: '/?category=hits',
+  load: async () =>
+    (
+      await fetchMangaList({
+        category: 'hits',
+        limit: 45,
+        safeOnly: true,
+        excludeTags: HOME_EXCLUDED_TAGS,
+      })
+    ).data,
+};
+
+const HOME_ROTATING_DEFS: ShelfDefinition[] = [
+  {
+    id: 'shonen',
+    title: 'Action & Shōnen',
+    viewAllTo: `/?discover=1&genre=${ACTION_GENRE_ID}`,
+    load: async () =>
+      (
+        await fetchMangaList({
+          category: 'popular',
+          genre: ACTION_GENRE_ID,
+          limit: 50,
+          safeOnly: true,
+          excludeTags: HOME_EXCLUDED_TAGS,
+        })
+      ).data,
+  },
+  {
+    id: 'psychological',
+    title: 'Psychological & Thriller',
+    viewAllTo: `/?discover=1&genre=${PSYCHOLOGICAL_GENRE_ID}`,
+    load: async () =>
+      (
+        await fetchMangaList({
+          category: 'popular',
+          genre: PSYCHOLOGICAL_GENRE_ID,
+          limit: 50,
+          safeOnly: true,
+          excludeTags: HOME_EXCLUDED_TAGS,
+        })
+      ).data,
+  },
+  {
+    id: 'scifi',
+    title: 'Sci-Fi',
+    viewAllTo: `/?discover=1&genre=${SCIFI_GENRE_ID}`,
+    load: async () =>
+      (
+        await fetchMangaList({
+          category: 'popular',
+          genre: SCIFI_GENRE_ID,
+          limit: 50,
+          safeOnly: true,
+          excludeTags: HOME_EXCLUDED_TAGS,
+        })
+      ).data,
+  },
+  {
+    id: 'sports',
+    title: 'Sports',
+    viewAllTo: `/?discover=1&genre=${SPORTS_GENRE_ID}`,
+    load: async () =>
+      (
+        await fetchMangaList({
+          category: 'popular',
+          genre: SPORTS_GENRE_ID,
+          limit: 50,
+          safeOnly: true,
+          excludeTags: HOME_EXCLUDED_TAGS,
+        })
+      ).data,
+  },
+  {
+    id: 'adventure',
+    title: 'Adventure',
+    viewAllTo: `/?discover=1&genre=${ADVENTURE_GENRE_ID}`,
+    load: async () =>
+      (
+        await fetchMangaList({
+          category: 'popular',
+          genre: ADVENTURE_GENRE_ID,
+          limit: 50,
+          safeOnly: true,
+          excludeTags: HOME_EXCLUDED_TAGS,
+        })
+      ).data,
+  },
+  {
+    id: 'horror',
+    title: 'Horror',
+    viewAllTo: `/?discover=1&genre=${HORROR_GENRE_ID}`,
+    load: async () =>
+      (
+        await fetchMangaList({
+          category: 'popular',
+          genre: HORROR_GENRE_ID,
+          limit: 50,
+          safeOnly: true,
+          excludeTags: HOME_EXCLUDED_TAGS,
+        })
+      ).data,
+  },
+  {
+    id: 'mystery',
+    title: 'Mystery',
+    viewAllTo: `/?discover=1&genre=${MYSTERY_GENRE_ID}`,
+    load: async () =>
+      (
+        await fetchMangaList({
+          category: 'popular',
+          genre: MYSTERY_GENRE_ID,
+          limit: 50,
+          safeOnly: true,
+          excludeTags: HOME_EXCLUDED_TAGS,
+        })
+      ).data,
+  },
+  {
+    id: 'historical',
+    title: 'Historical',
+    viewAllTo: `/?discover=1&genre=${HISTORICAL_GENRE_ID}`,
+    load: async () =>
+      (
+        await fetchMangaList({
+          category: 'popular',
+          genre: HISTORICAL_GENRE_ID,
+          limit: 50,
+          safeOnly: true,
+          excludeTags: HOME_EXCLUDED_TAGS,
+        })
+      ).data,
+  },
+  {
+    id: 'fantasy',
+    title: 'Fantasy',
+    viewAllTo: `/?discover=1&genre=${FANTASY_GENRE_ID}`,
+    load: async () =>
+      (
+        await fetchMangaList({
+          category: 'popular',
+          genre: FANTASY_GENRE_ID,
+          limit: 60,
+          safeOnly: true,
+          excludeTags: HOME_EXCLUDED_TAGS,
+        })
+      ).data,
+  },
+  {
+    id: 'romance',
+    title: 'Romance',
+    viewAllTo: `/?discover=1&genre=${ROMANCE_GENRE_ID}`,
+    load: async () =>
+      (
+        await fetchMangaList({
+          category: 'popular',
+          genre: ROMANCE_GENRE_ID,
+          limit: 60,
+          safeOnly: true,
+          excludeTags: HOME_EXCLUDED_TAGS,
+        })
+      ).data,
+  },
+  {
+    id: 'comedy',
+    title: 'Comedy',
+    viewAllTo: `/?discover=1&genre=${COMEDY_GENRE_ID}`,
+    load: async () =>
+      (
+        await fetchMangaList({
+          category: 'popular',
+          genre: COMEDY_GENRE_ID,
+          limit: 60,
+          safeOnly: true,
+          excludeTags: HOME_EXCLUDED_TAGS,
+        })
+      ).data,
+  },
+  {
+    id: 'completed',
+    title: 'Completed Series',
+    viewAllTo: '/?discover=1&status=completed',
+    load: async () =>
+      (
+        await fetchMangaList({
+          category: 'popular',
+          status: 'completed',
+          limit: 60,
+          safeOnly: true,
+          excludeTags: HOME_EXCLUDED_TAGS,
+        })
+      ).data,
+  },
+  {
+    id: 'ongoing',
+    title: 'Ongoing Hits',
+    viewAllTo: '/?discover=1&status=ongoing',
+    load: async () =>
+      (
+        await fetchMangaList({
+          category: 'popular',
+          status: 'ongoing',
+          limit: 60,
+          safeOnly: true,
+          excludeTags: HOME_EXCLUDED_TAGS,
+        })
+      ).data,
+  },
+];
+
+async function getHomePools(): Promise<Map<string, MangaSummary[]>> {
+  if (homePoolsCache && homePoolsCache.expiresAt > Date.now()) {
+    return homePoolsCache.pools;
+  }
+
+  const allDefs = [HOME_POPULAR_DEF, HOME_HITS_DEF, ...HOME_ROTATING_DEFS];
+  const pools = new Map<string, MangaSummary[]>();
+
+  // Batch requests in groups of 4 to stay gentle on MangaDex rate limits
+  for (let i = 0; i < allDefs.length; i += 4) {
+    const batch = allDefs.slice(i, i + 4);
+    const results = await Promise.allSettled(
+      batch.map(async (def) => ({ id: def.id, items: await def.load() }))
+    );
+    for (const settled of results) {
+      if (settled.status === 'fulfilled' && settled.value.items.length > 0) {
+        pools.set(settled.value.id, settled.value.items);
+      }
+    }
+  }
+
+  if (pools.size > 0) {
+    homePoolsCache = {
+      expiresAt: Date.now() + HOME_POOLS_CACHE_TTL_MS,
+      pools,
+    };
+  }
+  return pools;
+}
+
 export async function fetchHomeShelves(): Promise<HomeShelf[]> {
-  const [popular, topRated, shonen, romance, fantasy, comedy, completed, ongoing] =
-    await Promise.all([
-      fetchMangaList({ category: 'popular', limit: 25 }),
-      fetchMangaList({ category: 'hits', limit: 35 }),
-      fetchMangaList({ category: 'popular', genre: ACTION_GENRE_ID, limit: 50 }),
-      fetchMangaList({ category: 'popular', genre: ROMANCE_GENRE_ID, limit: 60 }),
-      fetchMangaList({ category: 'popular', genre: FANTASY_GENRE_ID, limit: 70 }),
-      fetchMangaList({ category: 'popular', genre: COMEDY_GENRE_ID, limit: 90 }),
-      fetchMangaList({ category: 'popular', status: 'completed', limit: 90 }),
-      fetchMangaList({ category: 'popular', status: 'ongoing', limit: 90 }),
-    ]);
-
+  const pools = await getHomePools();
   const seen = new Set<string>();
+  const shelves: HomeShelf[] = [];
 
-  return [
-    {
-      id: 'popular',
-      title: 'Popular Now',
-      viewAllTo: '/?category=ranking',
-      items: pickUniqueItems(popular.data, seen, 15),
-    },
-    {
-      id: 'hits',
-      title: 'Top Rated',
-      viewAllTo: '/?category=hits',
-      items: pickUniqueItems(topRated.data, seen, 15),
-    },
-    {
-      id: 'shonen',
-      title: 'Action & Shōnen',
-      viewAllTo: `/?discover=1&genre=${ACTION_GENRE_ID}`,
-      items: pickUniqueItems(shonen.data, seen, 15),
-    },
-    {
-      id: 'romance',
-      title: 'Romance',
-      viewAllTo: `/?discover=1&genre=${ROMANCE_GENRE_ID}`,
-      items: pickUniqueItems(romance.data, seen, 15),
-    },
-    {
-      id: 'fantasy',
-      title: 'Fantasy',
-      viewAllTo: `/?discover=1&genre=${FANTASY_GENRE_ID}`,
-      items: pickUniqueItems(fantasy.data, seen, 15),
-    },
-    {
-      id: 'comedy',
-      title: 'Comedy',
-      viewAllTo: `/?discover=1&genre=${COMEDY_GENRE_ID}`,
-      items: pickUniqueItems(comedy.data, seen, 15),
-    },
-    {
-      id: 'completed',
-      title: 'Completed Series',
-      viewAllTo: '/?discover=1&status=completed',
-      items: pickUniqueItems(completed.data, seen, 15),
-    },
-    {
-      id: 'ongoing',
-      title: 'Ongoing Hits',
-      viewAllTo: '/?discover=1&status=ongoing',
-      items: pickUniqueItems(ongoing.data, seen, 15),
-    },
-  ];
+  const pushShelf = (def: ShelfDefinition, candidateItems: MangaSummary[]) => {
+    const items = pickUniqueItems(shuffleArray(candidateItems), seen, 15);
+    if (items.length === 0) return false;
+    shelves.push({
+      id: def.id,
+      title: def.title,
+      viewAllTo: def.viewAllTo,
+      items,
+    });
+    return true;
+  };
+
+  const popPool = pools.get(HOME_POPULAR_DEF.id);
+  if (popPool) {
+    pushShelf(HOME_POPULAR_DEF, popPool.slice(0, 30));
+  }
+
+  const hitsPool = pools.get(HOME_HITS_DEF.id);
+  if (hitsPool) {
+    pushShelf(HOME_HITS_DEF, hitsPool);
+  }
+
+  const rotatedDefs = shuffleArray(HOME_ROTATING_DEFS);
+  let addedRotating = 0;
+  for (const def of rotatedDefs) {
+    if (addedRotating >= 10) break;
+    const pool = pools.get(def.id);
+    if (!pool || pool.length === 0) continue;
+    if (pushShelf(def, pool)) {
+      addedRotating += 1;
+    }
+  }
+
+  return shelves;
 }
 
 export async function fetchCoverImage(

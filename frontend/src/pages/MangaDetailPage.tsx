@@ -8,7 +8,7 @@ import {
   Loader2,
   Share2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { MangaCard } from "../components/MangaCard";
 import { useFavorites } from "../hooks/useFavorites";
@@ -49,11 +49,22 @@ function normalizeChapterId(raw: string): string {
   }
 }
 
+function normalizeLangTab(raw?: string | null): "en" | "es" | "all" | null {
+  if (!raw) return null;
+  const lower = raw.trim().toLowerCase();
+  if (lower === "es" || lower === "es-la") return "es";
+  if (lower === "en") return "en";
+  if (lower === "all") return "all";
+  return null;
+}
+
 export function MangaDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { isFavorite, toggleFavorite } = useFavorites();
   const { getProgress } = useReadingHistory();
   const { uiLang, t } = useUiLang();
+  const progress = id ? getProgress(id) : undefined;
+  const userPickedLangRef = useRef(false);
 
   const languageOptions = [
     { code: "en", label: "English" },
@@ -68,6 +79,8 @@ export function MangaDetailPage() {
   const [chapters, setChapters] = useState<ChapterSummary[]>([]);
   const [chaptersLoading, setChaptersLoading] = useState(true);
   const [lang, setLang] = useState<string>(() => {
+    const historyLang = normalizeLangTab(progress?.lastLang);
+    if (historyLang) return historyLang;
     try {
       const saved = localStorage.getItem("koma:chapter-lang");
       if (saved === "es" || saved === "all" || saved === "en") return saved;
@@ -78,12 +91,26 @@ export function MangaDetailPage() {
   });
 
   useEffect(() => {
+    userPickedLangRef.current = false;
+  }, [id]);
+
+  useEffect(() => {
+    if (userPickedLangRef.current) return;
+    const preferred = normalizeLangTab(progress?.lastLang);
+    if (preferred && preferred !== lang) {
+      setLang(preferred);
+    }
+  }, [id, progress?.lastLang, lang]);
+
+  function handleSelectLang(nextLang: "en" | "es" | "all") {
+    userPickedLangRef.current = true;
+    setLang(nextLang);
     try {
-      localStorage.setItem("koma:chapter-lang", lang);
+      localStorage.setItem("koma:chapter-lang", nextLang);
     } catch {
       // Ignore storage errors
     }
-  }, [lang]);
+  }
   const [fallbackInfo, setFallbackInfo] = useState<{ from: string; to: string } | null>(null);
   const [order, setOrder] = useState<"desc" | "asc">("asc");
   const [showFullDesc, setShowFullDesc] = useState(false);
@@ -222,15 +249,18 @@ export function MangaDetailPage() {
       ? chapters.find((ch) => !ch.externalUrl)
       : [...chapters].reverse().find((ch) => !ch.externalUrl);
 
-  const progress = getProgress(manga.id);
   const progressChapterNorm = progress ? normalizeChapterId(progress.lastChapterId) : "";
+  const progressLang = progress
+    ? normalizeLangTab(progress.lastLang) ?? progress.lastLang ?? lang
+    : lang;
   const matchedResumeChapter = progress
     ? chapters.find(
         (ch) =>
           !ch.externalUrl &&
           (ch.id === progress.lastChapterId ||
             normalizeChapterId(ch.id) === progressChapterNorm ||
-            (progress.lastChapterNumber !== null &&
+            (lang === progressLang &&
+              progress.lastChapterNumber !== null &&
               ch.chapter !== null &&
               Number(ch.chapter) === Number(progress.lastChapterNumber)))
       )
@@ -245,19 +275,29 @@ export function MangaDetailPage() {
 
   const heroCtaTarget = progress
     ? {
-        id: matchedResumeChapter?.id ?? progress.lastChapterId,
+        id:
+          lang === progressLang
+            ? matchedResumeChapter?.id ?? progress.lastChapterId
+            : progress.lastChapterId,
         label: `${t("resume")} ${formatNumberLabel(
-          matchedResumeChapter?.chapter ?? progress.lastChapterNumber,
+          lang === progressLang
+            ? matchedResumeChapter?.chapter ?? progress.lastChapterNumber
+            : progress.lastChapterNumber,
           t("oneshot")
         )}`,
-        lang: matchedResumeChapter ? lang : progress.lastLang,
-        chapterNumber: matchedResumeChapter?.chapter ?? progress.lastChapterNumber,
+        lang: progressLang,
+        chapters: lang === progressLang ? chapters : [],
+        chapterNumber:
+          lang === progressLang
+            ? matchedResumeChapter?.chapter ?? progress.lastChapterNumber
+            : progress.lastChapterNumber,
       }
     : firstReadableChapter
       ? {
           id: firstReadableChapter.id,
           label: `${t("read")} ${formatNumberLabel(firstReadableChapter.chapter, t("oneshot"))}`,
           lang,
+          chapters,
           chapterNumber: firstReadableChapter.chapter,
         }
       : null;
@@ -336,7 +376,7 @@ export function MangaDetailPage() {
                 <Link
                   to={`/read/${encodeURIComponent(heroCtaTarget.id)}`}
                   state={{
-                    chapters,
+                    chapters: heroCtaTarget.chapters,
                     mangaId: manga.id,
                     mangaTitle: manga.title,
                     mangaCoverUrl: manga.coverUrl,
@@ -525,7 +565,7 @@ export function MangaDetailPage() {
                   role="tab"
                   aria-selected={lang === opt.code}
                   className={`sidebar-lang-btn ${lang === opt.code ? "active" : ""}`}
-                  onClick={() => setLang(opt.code)}
+                  onClick={() => handleSelectLang(opt.code)}
                 >
                   {opt.label}
                 </button>

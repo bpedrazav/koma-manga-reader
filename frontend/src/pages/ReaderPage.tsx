@@ -112,6 +112,15 @@ function ReaderImage({ page, quality, single = false, uiLang }: ReaderImageProps
   );
 }
 
+function normalizeLangCode(raw?: string | null): "en" | "es" | "all" | null {
+  if (!raw) return null;
+  const lower = raw.trim().toLowerCase();
+  if (lower === "es" || lower === "es-la") return "es";
+  if (lower === "en") return "en";
+  if (lower === "all") return "all";
+  return null;
+}
+
 interface ReaderLocationState {
   chapters?: ChapterSummary[];
   mangaId?: string;
@@ -176,7 +185,11 @@ export function ReaderPage() {
   }, [chapterId]);
 
   const effectiveMangaId = data?.mangaId ?? state?.mangaId ?? null;
-  const effectiveLang = state?.lang ?? data?.language ?? "en";
+  const effectiveLang = chapterId?.startsWith("es:")
+    ? "es"
+    : chapterId?.startsWith("wc:") || chapterId?.startsWith("mp:")
+      ? "en"
+      : normalizeLangCode(data?.language) ?? normalizeLangCode(state?.lang) ?? "en";
 
   useEffect(() => {
     if (chapterList.length > 0 || !effectiveMangaId) return;
@@ -238,9 +251,9 @@ export function ReaderPage() {
       : null;
 
   const mangaId = effectiveMangaId ?? undefined;
-  const mangaTitle = data?.mangaTitle ?? state?.mangaTitle ?? "Manga";
+  const mangaTitle = state?.mangaTitle ?? data?.mangaTitle ?? "Manga";
   const effectiveChapterNum =
-    data?.chapter ?? currentChapterObj?.chapter ?? state?.chapterNumber ?? null;
+    currentChapterObj?.chapter ?? state?.chapterNumber ?? data?.chapter ?? null;
   const effectiveChapterTitle =
     data?.title ?? currentChapterObj?.title ?? null;
   const chapterLabel = effectiveChapterNum

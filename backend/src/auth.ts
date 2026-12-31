@@ -545,6 +545,39 @@ export async function handleUpdateFavorites(req: Request, res: Response): Promis
   }
 }
 
+function repairMangaPillEntry(
+  lastChapterId: string,
+  title: string,
+  lastChapterNumber: string | null,
+  readChapters: string[]
+): { title: string; lastChapterNumber: string | null; readChapters: string[] } {
+  if (!lastChapterId.startsWith('mp:')) {
+    return { title, lastChapterNumber, readChapters };
+  }
+  let decoded = '';
+  try {
+    decoded = decodeURIComponent(lastChapterId.slice(3));
+  } catch {
+    decoded = lastChapterId.slice(3);
+  }
+  const match = decoded.match(/chapter[\s_-]+(\d+(?:\.\d+)?)/i);
+  if (!match) {
+    return { title, lastChapterNumber, readChapters };
+  }
+  const realCh = match[1];
+  const cleanedTitle = title.replace(/\s+chapter\s+[\d.]+.*$/i, '').trim() || title;
+  const bogusNum = lastChapterNumber && lastChapterNumber !== realCh ? lastChapterNumber : null;
+  const fixedReadChapters = readChapters.filter((ch) => !bogusNum || ch !== `ch:${bogusNum}`);
+  if (!fixedReadChapters.includes(`ch:${realCh}`) && fixedReadChapters.length < 500) {
+    fixedReadChapters.push(`ch:${realCh}`);
+  }
+  return {
+    title: cleanedTitle,
+    lastChapterNumber: realCh,
+    readChapters: fixedReadChapters,
+  };
+}
+
 function sanitizeReadingHistory(raw: unknown[]): Record<string, unknown>[] {
   const seen = new Set<string>();
   const result: Record<string, unknown>[] = [];
@@ -589,12 +622,24 @@ function sanitizeReadingHistory(raw: unknown[]): Record<string, unknown>[] {
       }
     }
 
+    const rawTitle =
+      typeof obj.title === 'string' && obj.title.trim()
+        ? obj.title.trim().slice(0, 200)
+        : 'Untitled';
+    const rawLastChapterNumber =
+      typeof obj.lastChapterNumber === 'string' && obj.lastChapterNumber.trim()
+        ? obj.lastChapterNumber.trim().slice(0, 40)
+        : null;
+    const repaired = repairMangaPillEntry(
+      lastChapterId,
+      rawTitle,
+      rawLastChapterNumber,
+      readChapters
+    );
+
     result.push({
       mangaId,
-      title:
-        typeof obj.title === 'string' && obj.title.trim()
-          ? obj.title.trim().slice(0, 200)
-          : 'Untitled',
+      title: repaired.title.slice(0, 200),
       coverUrl:
         typeof obj.coverUrl === 'string'
           ? obj.coverUrl.slice(0, 500)
@@ -604,10 +649,7 @@ function sanitizeReadingHistory(raw: unknown[]): Record<string, unknown>[] {
           ? obj.mangaStatus.trim().slice(0, 40)
           : 'unknown',
       lastChapterId,
-      lastChapterNumber:
-        typeof obj.lastChapterNumber === 'string' && obj.lastChapterNumber.trim()
-          ? obj.lastChapterNumber.trim().slice(0, 40)
-          : null,
+      lastChapterNumber: repaired.lastChapterNumber,
       lastChapterTitle:
         typeof obj.lastChapterTitle === 'string' && obj.lastChapterTitle.trim()
           ? obj.lastChapterTitle.trim().slice(0, 200)
@@ -616,7 +658,7 @@ function sanitizeReadingHistory(raw: unknown[]): Record<string, unknown>[] {
         typeof obj.lastLang === 'string' && obj.lastLang.trim()
           ? obj.lastLang.trim().slice(0, 20)
           : 'en',
-      readChapters,
+      readChapters: repaired.readChapters,
       totalChapters,
       completed: Boolean(obj.completed),
       updatedAt,

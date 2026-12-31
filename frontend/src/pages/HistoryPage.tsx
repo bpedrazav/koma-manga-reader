@@ -214,7 +214,10 @@ export function HistoryPage() {
                       mangaCoverUrl: entry.coverUrl,
                       mangaStatus: entry.mangaStatus,
                       chapterNumber: entry.lastChapterNumber,
-                      lang: entry.lastLang,
+                      lang:
+                        entry.lastLang?.toLowerCase() === "es-la"
+                          ? "es"
+                          : entry.lastLang || "en",
                     }}
                     className="history-resume-btn"
                   >

@@ -61,13 +61,12 @@ export function ShelfCarousel({
       </div>
 
       <div ref={rowRef} className="shelf-row">
-        {shelf.items.map((manga, idx) => (
+        {shelf.items.map((manga) => (
           <div key={manga.id} className="shelf-card-wrap">
             <MangaCard
               manga={manga}
               isFavorite={isFavorite(manga.id)}
               onToggleFavorite={onToggleFavorite}
-              rank={shelf.id === "popular" ? idx + 1 : undefined}
             />
           </div>
         ))}

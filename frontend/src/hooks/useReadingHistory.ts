@@ -21,12 +21,75 @@ function buildSyncKey(userId: string, entries: ReadingHistoryEntry[]): string {
   return `${userId}::${sig}`;
 }
 
+function repairHistoryEntry(entry: ReadingHistoryEntry): {
+  entry: ReadingHistoryEntry;
+  changed: boolean;
+} {
+  if (!entry.lastChapterId?.startsWith("mp:")) {
+    return { entry, changed: false };
+  }
+  let decoded = "";
+  try {
+    decoded = decodeURIComponent(entry.lastChapterId.slice(3));
+  } catch {
+    decoded = entry.lastChapterId.slice(3);
+  }
+  const match = decoded.match(/chapter[\s_-]+(\d+(?:\.\d+)?)/i);
+  if (!match) {
+    return { entry, changed: false };
+  }
+  const realCh = match[1];
+  const cleanedTitle =
+    entry.title.replace(/\s+chapter\s+[\d.]+.*$/i, "").trim() || entry.title;
+  const hasBadNum = entry.lastChapterNumber !== realCh;
+  const hasBadTitle = cleanedTitle !== entry.title;
+
+  if (!hasBadNum && !hasBadTitle) {
+    return { entry, changed: false };
+  }
+
+  const bogusNum =
+    entry.lastChapterNumber && entry.lastChapterNumber !== realCh
+      ? entry.lastChapterNumber
+      : null;
+  const nextReadSet = new Set(
+    (Array.isArray(entry.readChapters) ? entry.readChapters : []).filter(
+      (ch) => !bogusNum || ch !== `ch:${bogusNum}`
+    )
+  );
+  nextReadSet.add(`ch:${realCh}`);
+
+  return {
+    entry: {
+      ...entry,
+      title: cleanedTitle,
+      lastChapterNumber: realCh,
+      readChapters: Array.from(nextReadSet).slice(-MAX_READ_CHAPTERS),
+    },
+    changed: true,
+  };
+}
+
+function repairHistoryList(entries: ReadingHistoryEntry[]): {
+  entries: ReadingHistoryEntry[];
+  changed: boolean;
+} {
+  let changed = false;
+  const repaired = entries.map((item) => {
+    const res = repairHistoryEntry(item);
+    if (res.changed) changed = true;
+    return res.entry;
+  });
+  return { entries: repaired, changed };
+}
+
 function readHistory(): ReadingHistoryEntry[] {
   try {
     const raw = localStorage.getItem(HISTORY_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as ReadingHistoryEntry[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return repairHistoryList(parsed as ReadingHistoryEntry[]).entries;
   } catch {
     return [];
   }
@@ -66,11 +129,13 @@ function mergeEntries(
   const map = new Map<string, ReadingHistoryEntry>();
   let localContributed = false;
 
-  for (const r of remote) {
+  for (const rawR of remote) {
+    const r = repairHistoryEntry(rawR).entry;
     map.set(r.mangaId, r);
   }
 
-  for (const l of local) {
+  for (const rawL of local) {
+    const l = repairHistoryEntry(rawL).entry;
     const r = map.get(l.mangaId);
     if (!r) {
       map.set(l.mangaId, l);
@@ -129,7 +194,10 @@ export function classifyReadingStatus(entry: ReadingHistoryEntry): ReadingStatus
   if (entry.completed) return "completed";
   const count = Math.max(entry.readChapters.length, 1);
   const num = entry.lastChapterNumber !== null ? Number(entry.lastChapterNumber) : NaN;
-  if (count <= 2 && (entry.lastChapterNumber === null || !Number.isFinite(num) || num <= 3)) {
+  if (
+    (Number.isFinite(num) && num <= 3 && count <= 5) ||
+    (!Number.isFinite(num) && count <= 2)
+  ) {
     return "starting";
   }
   return "in_progress";
@@ -175,7 +243,9 @@ export function useReadingHistory() {
       return;
     }
 
-    const remote = Array.isArray(user.readingHistory) ? user.readingHistory : [];
+    const rawRemote = Array.isArray(user.readingHistory) ? user.readingHistory : [];
+    const repairedRemote = repairHistoryList(rawRemote);
+    const remote = repairedRemote.entries;
     const syncKey = buildSyncKey(user.id, remote);
     if (lastSyncedKey === syncKey) return;
     lastSyncedKey = syncKey;
@@ -190,6 +260,10 @@ export function useReadingHistory() {
     if (owner === user.id) {
       saveHistoryLocal(remote);
       setHistory(remote);
+      if (repairedRemote.changed) {
+        updateCachedHistory(remote);
+        void saveHistoryRemote(remote);
+      }
     } else {
       const local = readHistory();
       const { merged, localContributed } = mergeEntries(local, remote);
@@ -203,7 +277,7 @@ export function useReadingHistory() {
       saveHistoryLocal(merged);
       setHistory(merged);
 
-      if (localContributed) {
+      if (localContributed || repairedRemote.changed) {
         lastSyncedKey = buildSyncKey(user.id, merged);
         updateCachedHistory(merged);
         void saveHistoryRemote(merged);
