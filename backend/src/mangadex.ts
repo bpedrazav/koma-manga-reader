@@ -46,6 +46,7 @@ export interface MangaDetail extends MangaSummary {
   artist: string | null;
   originalLanguage: string;
   altTitles: string[];
+  descriptionNeedsTranslation?: boolean;
 }
 
 export interface ChapterSummary {
@@ -444,26 +445,128 @@ export async function fetchMangaList(options: MangaQueryOptions = {}): Promise<M
 }
 
 const esDescriptionCache = new Map<string, string>();
+const BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-async function translateToSpanish(text: string): Promise<string> {
-  const trimmed = text.trim();
-  if (!trimmed) return '';
-  const snippet = trimmed.length > 1500 ? `${trimmed.slice(0, 1500)}...` : trimmed;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 4500);
-  try {
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=es&dt=t&q=${encodeURIComponent(snippet)}`;
-    const res = await fetch(url, { signal: controller.signal });
-    if (!res.ok) return trimmed;
-    const json = (await res.json()) as unknown;
-    if (!Array.isArray(json) || !Array.isArray(json[0])) return trimmed;
-    const translated = (json[0] as Array<[string?]>).map((part) => part?.[0] ?? '').join('');
-    return translated.trim() || trimmed;
-  } catch {
-    return trimmed;
-  } finally {
-    clearTimeout(timeout);
+function isDifferentTranslation(original: string, translated: string): boolean {
+  const cleanOrig = original.trim().toLowerCase();
+  const cleanTrans = translated.trim().toLowerCase();
+  return Boolean(cleanTrans) && cleanTrans !== cleanOrig;
+}
+
+function splitIntoChunks(text: string, maxLen = 450): string[] {
+  const paragraphs = text.split(/\n{2,}/);
+  const chunks: string[] = [];
+
+  for (const para of paragraphs) {
+    const trimmed = para.trim();
+    if (!trimmed) continue;
+    if (trimmed.length <= maxLen) {
+      chunks.push(trimmed);
+      continue;
+    }
+    const sentences = trimmed.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [trimmed];
+    let current = '';
+    for (const sentence of sentences) {
+      const part = sentence.trim();
+      if (!part) continue;
+      if (!current) {
+        current = part;
+      } else if (current.length + 1 + part.length <= maxLen) {
+        current = `${current} ${part}`;
+      } else {
+        chunks.push(current);
+        current = part;
+      }
+    }
+    if (current) chunks.push(current);
   }
+
+  return chunks;
+}
+
+async function translateViaGtx(snippet: string): Promise<string | null> {
+  try {
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=es&dt=t&q=${encodeURIComponent(snippet)}`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': BROWSER_UA },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as unknown;
+    if (!Array.isArray(json) || !Array.isArray(json[0])) return null;
+    const translated = (json[0] as Array<[string?]>).map((part) => part?.[0] ?? '').join('').trim();
+    return isDifferentTranslation(snippet, translated) ? translated : null;
+  } catch {
+    return null;
+  }
+}
+
+async function translateViaClients5(snippet: string): Promise<string | null> {
+  try {
+    const url = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=es&q=${encodeURIComponent(snippet)}`;
+    const res = await fetch(url, {
+      headers: { 'User-Agent': BROWSER_UA },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as unknown;
+    if (!Array.isArray(json)) return null;
+    const translated = json
+      .map((entry) => {
+        if (typeof entry === 'string') return entry;
+        if (Array.isArray(entry) && typeof entry[0] === 'string') return entry[0];
+        return '';
+      })
+      .join('')
+      .trim();
+    return isDifferentTranslation(snippet, translated) ? translated : null;
+  } catch {
+    return null;
+  }
+}
+
+async function translateViaMyMemory(snippet: string): Promise<string | null> {
+  try {
+    const chunks = splitIntoChunks(snippet, 450);
+    if (chunks.length === 0) return null;
+    const results = await Promise.all(
+      chunks.map(async (chunk) => {
+        const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=en|es`;
+        const res = await fetch(url, {
+          headers: { 'User-Agent': BROWSER_UA },
+          signal: AbortSignal.timeout(6000),
+        });
+        if (!res.ok) return null;
+        const json = (await res.json()) as {
+          responseStatus?: number;
+          responseData?: { translatedText?: string };
+        };
+        if (json.responseStatus && json.responseStatus >= 400) return null;
+        const text = json.responseData?.translatedText?.trim();
+        return text || null;
+      })
+    );
+    if (results.some((part) => !part)) return null;
+    const joined = (results as string[]).join('\n\n').trim();
+    return isDifferentTranslation(snippet, joined) ? joined : null;
+  } catch {
+    return null;
+  }
+}
+
+async function translateToSpanish(text: string): Promise<string | null> {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const snippet = trimmed.length > 1500 ? `${trimmed.slice(0, 1500)}...` : trimmed;
+
+  const gtx = await translateViaGtx(snippet);
+  if (gtx) return gtx;
+
+  const c5 = await translateViaClients5(snippet);
+  if (c5) return c5;
+
+  return translateViaMyMemory(snippet);
 }
 
 export async function fetchMangaDetail(
@@ -500,15 +603,22 @@ export async function fetchMangaDetail(
     pickLocalizedText(item.attributes.description, preferredLang)
   );
   const hasNativeEsDesc = Boolean(
-    item.attributes.description?.es || item.attributes.description?.['es-la']
+    item.attributes.description?.es?.trim() || item.attributes.description?.['es-la']?.trim()
   );
+  let descriptionNeedsTranslation = false;
+
   if (preferredLang === 'es' && !hasNativeEsDesc && description) {
     const cachedDesc = esDescriptionCache.get(item.id);
     if (cachedDesc) {
       description = cachedDesc;
     } else {
-      description = await translateToSpanish(description);
-      esDescriptionCache.set(item.id, description);
+      const translated = await translateToSpanish(description);
+      if (translated) {
+        description = translated;
+        esDescriptionCache.set(item.id, translated);
+      } else {
+        descriptionNeedsTranslation = true;
+      }
     }
   }
 
@@ -516,6 +626,7 @@ export async function fetchMangaDetail(
     id: item.id,
     title: pickLocalizedText(item.attributes.title) || 'Untitled',
     description,
+    descriptionNeedsTranslation,
     status: item.attributes.status || 'unknown',
     year: item.attributes.year ?? null,
     originalLanguage: item.attributes.originalLanguage || 'ja',

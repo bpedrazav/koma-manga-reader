@@ -27,6 +27,7 @@ export interface MangaDetail extends MangaSummary {
   author: string | null;
   artist: string | null;
   originalLanguage: string;
+  descriptionNeedsTranslation?: boolean;
 }
 
 export interface ChapterSummary {

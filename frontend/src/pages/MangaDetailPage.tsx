@@ -147,6 +147,68 @@ export function MangaDetailPage() {
   }, [id, uiLang]);
 
   useEffect(() => {
+    if (uiLang !== "es" || !manga?.id || !manga.description || !manga.descriptionNeedsTranslation) {
+      return;
+    }
+    const cacheKey = `koma:desc-es:${manga.id}`;
+    try {
+      const cached = sessionStorage.getItem(cacheKey);
+      if (cached) {
+        setManga((prev) =>
+          prev && prev.id === manga.id
+            ? { ...prev, description: cached, descriptionNeedsTranslation: false }
+            : prev
+        );
+        return;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    const controller = new AbortController();
+    const snippet =
+      manga.description.length > 1500
+        ? `${manga.description.slice(0, 1500)}...`
+        : manga.description;
+    const targetId = manga.id;
+    const originalText = manga.description;
+
+    fetch(
+      `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=es&dt=t&q=${encodeURIComponent(snippet)}`,
+      { signal: controller.signal }
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: unknown) => {
+        if (!Array.isArray(json) || !Array.isArray(json[0])) return;
+        const translated = (json[0] as Array<[string?]>)
+          .map((part) => part?.[0] ?? "")
+          .join("")
+          .trim();
+        if (
+          !translated ||
+          translated.toLowerCase() === originalText.trim().toLowerCase()
+        ) {
+          return;
+        }
+        try {
+          sessionStorage.setItem(cacheKey, translated);
+        } catch {
+          // Ignore storage errors
+        }
+        setManga((prev) =>
+          prev && prev.id === targetId
+            ? { ...prev, description: translated, descriptionNeedsTranslation: false }
+            : prev
+        );
+      })
+      .catch(() => {
+        // Keep original text on browser network error
+      });
+
+    return () => controller.abort();
+  }, [uiLang, manga?.id, manga?.description, manga?.descriptionNeedsTranslation]);
+
+  useEffect(() => {
     if (!id) return;
     const controller = new AbortController();
 
